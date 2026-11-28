@@ -210,17 +210,17 @@ export class AuthService {
       let sortOrder = 1;
       if (slugs.includes('footwear')) {
         starterRows.push(
-          { business_id: businessId, name: 'Men', category_type: 'footwear', department: 'men', sort_order: sortOrder++, is_active: true },
-          { business_id: businessId, name: 'Ladies', category_type: 'footwear', department: 'women', sort_order: sortOrder++, is_active: true },
-          { business_id: businessId, name: 'Kids', category_type: 'footwear', department: 'kids', sort_order: sortOrder++, is_active: true },
-          { business_id: businessId, name: 'Shoe Care', category_type: 'shoe_care', department: 'shoe_care', sort_order: sortOrder++, is_active: true }
+          { business_id: businessId, name: 'Men', category_type: 'sc', attribute_schema: { product_group: 'footwear', department: 'men' }, sort_order: sortOrder++, is_active: true },
+          { business_id: businessId, name: 'Ladies', category_type: 'sc', attribute_schema: { product_group: 'footwear', department: 'women' }, sort_order: sortOrder++, is_active: true },
+          { business_id: businessId, name: 'Kids', category_type: 'sc', attribute_schema: { product_group: 'footwear', department: 'kids' }, sort_order: sortOrder++, is_active: true },
+          { business_id: businessId, name: 'Shoe Care', category_type: 'simple', attribute_schema: { product_group: 'shoe_care', department: 'shoe_care' }, sort_order: sortOrder++, is_active: true }
         );
       }
       if (slugs.includes('bags')) {
         starterRows.push(
-          { business_id: businessId, name: 'Handbags', category_type: 'bags', department: 'bags', sort_order: sortOrder++, is_active: true },
-          { business_id: businessId, name: 'Backpacks & Totes', category_type: 'bags', department: 'bags', sort_order: sortOrder++, is_active: true },
-          { business_id: businessId, name: 'Clutches & Travel', category_type: 'bags', department: 'bags', sort_order: sortOrder++, is_active: true }
+          { business_id: businessId, name: 'Handbags', category_type: 'piece', attribute_schema: { product_group: 'bags', department: 'bags' }, sort_order: sortOrder++, is_active: true },
+          { business_id: businessId, name: 'Backpacks & Totes', category_type: 'piece', attribute_schema: { product_group: 'bags', department: 'bags' }, sort_order: sortOrder++, is_active: true },
+          { business_id: businessId, name: 'Clutches & Travel', category_type: 'piece', attribute_schema: { product_group: 'bags', department: 'bags' }, sort_order: sortOrder++, is_active: true }
         );
       }
       if (starterRows.length > 0) {

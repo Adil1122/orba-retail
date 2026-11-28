@@ -45,8 +45,8 @@ export default function Categories({ authUser, onNavigate }: CategoriesProps) {
       return;
     }
     setError(null);
-    setCategories(catRes.data?.items || []);
-    if (prodRes.ok) setProducts(prodRes.data?.items || []);
+    setCategories(catRes.data?.categories || []);
+    if (prodRes.ok) setProducts(prodRes.data?.products || []);
   }, []);
 
   useEffect(() => {

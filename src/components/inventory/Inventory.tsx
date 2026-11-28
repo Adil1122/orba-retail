@@ -168,14 +168,14 @@ export default function Inventory({
       if (!targetBranch && ovRes.data?.branch?.id) {
         setActiveBranchId(ovRes.data.branch.id);
       }
-      if (catRes.ok && catRes.data?.items) {
-        setCategories(catRes.data.items);
+      if (catRes.ok && Array.isArray(catRes.data?.categories)) {
+        setCategories(catRes.data.categories);
       }
-      if (szRes.ok && szRes.data?.items) {
-        setSizeSets(szRes.data.items);
+      if (szRes.ok && Array.isArray(szRes.data?.sizeSets)) {
+        setSizeSets(szRes.data.sizeSets);
       }
-      if (poolRes.ok && poolRes.data?.items) {
-        setAllActiveProducts(poolRes.data.items);
+      if (poolRes.ok && Array.isArray(poolRes.data?.products)) {
+        setAllActiveProducts(poolRes.data.products);
       }
       setLoading(false);
       return true;
@@ -223,7 +223,7 @@ export default function Inventory({
       }
 
       setError(null);
-      setProducts(res.data?.items || []);
+      setProducts(res.data?.products || []);
       if (res.data?.pagination) {
         setPagination(res.data.pagination);
       }
@@ -361,7 +361,7 @@ export default function Inventory({
     let piecesCount = 0;
     for (const p of products) {
       variantsCount += Number(p.variantCount || (p.variants || []).length);
-      if (p.productKind === 'shoe') {
+      if ((p.productType || p.productKind) === 'shoe') {
         pairsCount += Number(p.totalAvailable || 0);
       } else {
         piecesCount += Number(p.totalAvailable || 0);
@@ -377,7 +377,9 @@ export default function Inventory({
 
   // Size Matrix rows: strictly exclude shoe_care from shoe size matrix rules!
   const matrixArticles = useMemo(() => {
-    return products.filter((p) => p.productKind !== 'shoe_care' && Array.isArray(p.variants) && p.variants.length > 0);
+    return products.filter(
+      (p) => (p.productType || p.productKind) !== 'shoe_care' && Array.isArray(p.variants) && p.variants.length > 0
+    );
   }, [products]);
 
   const handleRestore = async (productId: string, name: string) => {
@@ -1221,7 +1223,8 @@ export default function Inventory({
 
                   {products.map((p) => {
                     const expanded = Boolean(expandedIds[p.id]);
-                    const unitWord = p.productKind === 'shoe' ? 'pairs' : 'pcs';
+                    const pType = p.productType || p.productKind || 'shoe';
+                    const unitWord = pType === 'shoe' ? 'pairs' : 'pcs';
                     const isArchived = Boolean(p.archivedAt);
                     const subParts = [
                       p.sku,
@@ -1352,7 +1355,7 @@ export default function Inventory({
                         {!isArchived && canWrite && expanded && (
                           <div className="easy-stock-actions">
                             <button type="button" onClick={() => openReceive(p.id, null)}>
-                              Receive {p.productKind === 'shoe' ? 'pairs' : 'stock'}
+                              Receive {pType === 'shoe' ? 'pairs' : 'stock'}
                             </button>
                             <button type="button" onClick={() => openLabelsTab('new_batch', p.id)}>
                               <Tag size={15} /> Create labels
@@ -1647,13 +1650,13 @@ export default function Inventory({
                             {art.name}
                           </button>
                           <div style={{ fontSize: '12px', color: '#5B6585' }}>
-                            {art.sku} · {art.categoryPath} · {art.sizeSystem || art.productKind} ·{' '}
+                            {art.sku} · {art.categoryPath} · {art.sizeSystem || art.productType} ·{' '}
                             {formatMoney(art.sellingPrice, currency)}
                           </div>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <b style={{ fontSize: '15px' }}>
-                            {art.totalAvailable} {art.productKind === 'shoe' ? 'pairs' : 'pcs'}
+                            {art.totalAvailable} {(art.productType || art.productKind) === 'shoe' ? 'pairs' : 'pcs'}
                           </b>
                           {canWrite && (
                             <button

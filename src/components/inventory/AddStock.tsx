@@ -42,8 +42,8 @@ export default function AddStock({ onNavigate }: AddStockProps) {
 
   const loadReceipts = useCallback(async () => {
     const res = await stockApi.listReceipts({ limit: 10 });
-    if (res.ok && res.data?.items) {
-      setRecentReceipts(res.data.items);
+    if (res.ok && Array.isArray(res.data?.receipts)) {
+      setRecentReceipts(res.data.receipts);
     }
   }, []);
 
@@ -65,7 +65,7 @@ export default function AddStock({ onNavigate }: AddStockProps) {
       return;
     }
 
-    const items = res.data?.items || [];
+    const items = res.data?.products || [];
     const lower = raw.toLowerCase();
     let matchedProd: any = null;
     let matchedVar: any = null;

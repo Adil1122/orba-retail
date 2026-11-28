@@ -35,7 +35,7 @@ export class ProductsService {
   async _getCategoryTreeHelpers(admin, businessId) {
     const { data: cats } = await admin
       .from('categories')
-      .select('id, parent_id, name, category_type, department')
+      .select('id, parent_id, name, category_type')
       .eq('business_id', businessId)
       .is('deleted_at', null);
 

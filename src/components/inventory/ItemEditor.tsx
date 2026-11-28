@@ -67,8 +67,8 @@ export default function ItemEditor({ authUser, onNavigate }: ItemEditorProps) {
           setProductType('bag');
         }
       }
-      if (catRes.ok && catRes.data?.items) setCategories(catRes.data.items);
-      if (szRes.ok && szRes.data?.items) setSizeSets(szRes.data.items);
+      if (catRes.ok && Array.isArray(catRes.data?.categories)) setCategories(catRes.data.categories);
+      if (szRes.ok && Array.isArray(szRes.data?.sizeSets)) setSizeSets(szRes.data.sizeSets);
       setLoading(false);
     })();
     return () => {
