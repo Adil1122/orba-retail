@@ -2,46 +2,65 @@ import crypto from 'node:crypto';
 
 let cachedFallbackSecret = null;
 
+function cleanEnv(val) {
+  if (val === undefined || val === null) return '';
+  let str = String(val).trim();
+  if (
+    (str.startsWith('"') && str.endsWith('"')) ||
+    (str.startsWith("'") && str.endsWith("'"))
+  ) {
+    str = str.slice(1, -1).trim();
+  }
+  return str;
+}
+
 function parsePositiveInt(val, fallback) {
-  const n = Number.parseInt(String(val ?? ''), 10);
+  const n = Number.parseInt(cleanEnv(val), 10);
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
 export function getAuthConfig() {
   const supabaseUrl =
-    process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    process.env.SUPABASE_URL ||
+    cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_URL) ||
+    cleanEnv(process.env.SUPABASE_URL) ||
+    cleanEnv(process.env.VITE_SUPABASE_URL) ||
     '';
 
   const supabaseAnonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
+    cleanEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) ||
+    cleanEnv(process.env.SUPABASE_ANON_KEY) ||
+    cleanEnv(process.env.VITE_SUPABASE_ANON_KEY) ||
     '';
 
-  const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const supabaseServiceRoleKey =
+    cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnv(process.env.SUPABASE_SERVICE_KEY) ||
+    '';
 
   const isProd = process.env.NODE_ENV === 'production';
 
-  let sessionSecret = process.env.SESSION_SECRET || '';
+  let sessionSecret = cleanEnv(process.env.SESSION_SECRET);
   if (!sessionSecret) {
-    if (isProd) {
-      throw new Error('SESSION_SECRET environment variable is required in production.');
-    }
-    if (!cachedFallbackSecret) {
-      // Stable dev-only fallback derived from server key so warm restarts keep dev sessions intact
-      const seed = supabaseServiceRoleKey || `zyro-dev-${process.cwd()}`;
-      cachedFallbackSecret = crypto
-        .createHash('sha256')
-        .update(`zyro-session-fallback:${seed}`)
+    if (supabaseServiceRoleKey) {
+      // Deterministic 256-bit fallback derived via HMAC from the server-only service role key
+      // so serverless cold starts stay consistent even if SESSION_SECRET wasn't separately set.
+      sessionSecret = crypto
+        .createHmac('sha256', supabaseServiceRoleKey)
+        .update('zyro-session-secret-fallback-v1')
         .digest('hex');
+    } else if (!isProd) {
+      if (!cachedFallbackSecret) {
+        cachedFallbackSecret = crypto
+          .createHash('sha256')
+          .update(`zyro-session-fallback:zyro-dev-${process.cwd()}`)
+          .digest('hex');
+      }
+      sessionSecret = cachedFallbackSecret;
     }
-    sessionSecret = cachedFallbackSecret;
   }
 
-  // Strictly gate temporary dev OTP exposure: NEVER enabled in production unless explicitly overridden
-  const otpDemoMode =
-    process.env.AUTH_OTP_DEMO_MODE === 'true' &&
-    (!isProd || process.env.AUTH_OTP_ALLOW_IN_PROD === 'true');
+  // Strictly opt-in: defaults to false unless operator explicitly sets AUTH_OTP_DEMO_MODE="true"
+  const otpDemoMode = cleanEnv(process.env.AUTH_OTP_DEMO_MODE).toLowerCase() === 'true';
 
   return {
     isProd,
@@ -50,7 +69,7 @@ export function getAuthConfig() {
     supabaseServiceRoleKey,
     sessionSecret,
     otpDemoMode,
-    cookieName: process.env.AUTH_COOKIE_NAME || 'zyro_session',
+    cookieName: cleanEnv(process.env.AUTH_COOKIE_NAME) || 'zyro_session',
     sessionTtlHours: parsePositiveInt(process.env.AUTH_SESSION_TTL_HOURS, 24),
     rememberTtlDays: parsePositiveInt(process.env.AUTH_REMEMBER_TTL_DAYS, 30),
     otpTtlMinutes: parsePositiveInt(process.env.AUTH_OTP_TTL_MINUTES, 10),

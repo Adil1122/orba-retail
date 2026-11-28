@@ -1,11 +1,17 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { getAuthConfig } from '../common/config.js';
 
 export class CryptoService {
   _getKey(namespace) {
     const { sessionSecret } = getAuthConfig();
+    if (!sessionSecret) {
+      throw new InternalServerErrorException({
+        code: 'SERVER_MISCONFIGURED',
+        message: 'Server session secret is not configured.',
+      });
+    }
     return crypto
       .createHash('sha256')
       .update(`${namespace}:${sessionSecret}`)

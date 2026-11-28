@@ -59,6 +59,7 @@ export class AuthService {
       .maybeSingle();
 
     if (error) {
+      console.error('[ZYRO Auth Profile Query Error]', error?.code, error?.message);
       throw new InternalServerErrorException('Unable to query user accounts.');
     }
     return data || null;

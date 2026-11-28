@@ -16,12 +16,23 @@ export class TooManyRequestsException extends HttpException {
 
 export function getClientIp(request) {
   const xff = request.headers.get('x-forwarded-for');
+  let raw = '';
   if (xff) {
-    const first = xff.split(',')[0].trim();
-    if (first) return first;
+    raw = xff.split(',')[0].trim();
   }
-  const realIp = request.headers.get('x-real-ip');
-  if (realIp) return realIp.trim();
+  if (!raw) {
+    const realIp = request.headers.get('x-real-ip');
+    if (realIp) raw = realIp.trim();
+  }
+  if (!raw) return '127.0.0.1';
+  // Strip optional port from IPv4:port (e.g. "203.0.113.5:54321")
+  const ipv4Port = raw.match(/^(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?$/);
+  if (ipv4Port) return ipv4Port[1];
+  // Basic IPv6 sanity check (strip brackets/zone if present)
+  const ipv6Clean = raw.replace(/^\[|\](?::\d+)?$/g, '').split('%')[0];
+  if (/^[0-9a-fA-F:]+$/.test(ipv6Clean) && ipv6Clean.includes(':')) {
+    return ipv6Clean;
+  }
   return '127.0.0.1';
 }
 
@@ -29,8 +40,18 @@ export function getUserAgent(request) {
   return (request.headers.get('user-agent') || '').slice(0, 255);
 }
 
+function isNestHttpException(err) {
+  if (err instanceof HttpException) return true;
+  return Boolean(
+    err &&
+      typeof err === 'object' &&
+      typeof err.getStatus === 'function' &&
+      typeof err.getResponse === 'function'
+  );
+}
+
 export function formatExceptionResponse(err) {
-  if (err instanceof HttpException) {
+  if (isNestHttpException(err)) {
     const status = err.getStatus();
     const resp = err.getResponse();
     let code = 'AUTH_ERROR';
@@ -71,10 +92,8 @@ export function formatExceptionResponse(err) {
     });
   }
 
-  // Never leak stack traces or internal DB details to clients
-  if (process.env.NODE_ENV !== 'production') {
-    console.error('[ZYRO Auth Error]', err?.message || err);
-  }
+  // Log server-side for operator diagnostics without ever leaking stack traces or internals to clients
+  console.error('[ZYRO Auth Error]', err?.name || 'Error', err?.message || err);
   return NextResponse.json(
     {
       ok: false,

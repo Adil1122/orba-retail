@@ -84,6 +84,7 @@ export class OtpService {
       .single();
 
     if (error || !data) {
+      console.error('[ZYRO Auth OTP Insert Error]', error?.code, error?.message, error?.details);
       throw new InternalServerErrorException('Could not generate verification code.');
     }
 
