@@ -11,6 +11,8 @@ const ALLOWED_SHOP_KITS = new Set([
   'other',
 ]);
 
+export const ALLOWED_BUSINESS_CATEGORIES = new Set(['footwear', 'bags']);
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
@@ -162,8 +164,43 @@ export function validateRegisterDto(body) {
   const city = sanitizeText(body?.city || 'Lahore', 80) || 'Lahore';
   const area = sanitizeText(body?.area || body?.address || '', 160);
   const branchCount = sanitizeText(body?.branchCount || body?.branches || '1', 16) || '1';
-  const rawKit = sanitizeText(body?.shopKit || body?.kit || 'clothing', 32).toLowerCase();
-  const shopKit = ALLOWED_SHOP_KITS.has(rawKit) ? rawKit : 'clothing';
+
+  // Multi-category business selection (Footwear and/or Bags)
+  const rawCats = body?.businessCategories ?? body?.categories;
+  let businessCategories = [];
+  if (Array.isArray(rawCats)) {
+    const seen = new Set();
+    for (const item of rawCats) {
+      const slug = sanitizeText(item, 40).toLowerCase();
+      if (!slug) continue;
+      if (!ALLOWED_BUSINESS_CATEGORIES.has(slug)) {
+        throw new BadRequestException({
+          code: 'INVALID_BUSINESS_CATEGORY',
+          message: `Unsupported business category: ${slug}. Choose Footwear and/or Bags.`,
+        });
+      }
+      if (!seen.has(slug)) {
+        seen.add(slug);
+        businessCategories.push(slug);
+      }
+    }
+  } else if (typeof rawCats === 'string' && rawCats.trim()) {
+    const slug = sanitizeText(rawCats, 40).toLowerCase();
+    if (ALLOWED_BUSINESS_CATEGORIES.has(slug)) {
+      businessCategories = [slug];
+    }
+  }
+
+  if (businessCategories.length === 0) {
+    throw new BadRequestException({
+      code: 'BUSINESS_CATEGORY_REQUIRED',
+      message: 'Select at least one business category (Footwear or Bags).',
+    });
+  }
+
+  const rawKit = sanitizeText(body?.shopKit || body?.kit || '', 32).toLowerCase();
+  const derivedKit = businessCategories.includes('footwear') ? 'shoes' : 'shoes';
+  const shopKit = ALLOWED_SHOP_KITS.has(rawKit) ? rawKit : derivedKit;
 
   return {
     phone,
@@ -176,6 +213,7 @@ export function validateRegisterDto(body) {
     area,
     branchCount,
     shopKit,
+    businessCategories,
   };
 }
 

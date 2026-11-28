@@ -22,5 +22,5 @@ Module({
     AuthGuard,
     AuthService,
   ],
-  exports: [AuthService, SessionService, AuthGuard],
+  exports: [AuthService, SessionService, AuthGuard, SupabaseProvider],
 })(AuthModule);

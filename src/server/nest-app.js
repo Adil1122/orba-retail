@@ -1,9 +1,10 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module.js';
 import { AuthController } from './auth/auth.controller.js';
-import { AuthModule } from './auth/auth.module.js';
+import { StockController } from './stock/stock.controller.js';
 
-const CONTEXT_KEY = '__zyroServerlessNestContextPromise';
+const CONTEXT_KEY = '__zyroServerlessNestAppContextPromise';
 
 /**
  * Lazily initializes and caches a serverless NestJS ApplicationContext (DI container only,
@@ -12,7 +13,7 @@ const CONTEXT_KEY = '__zyroServerlessNestContextPromise';
  */
 export async function getNestContext() {
   if (!globalThis[CONTEXT_KEY]) {
-    globalThis[CONTEXT_KEY] = NestFactory.createApplicationContext(AuthModule, {
+    globalThis[CONTEXT_KEY] = NestFactory.createApplicationContext(AppModule, {
       logger: false,
     }).catch((err) => {
       globalThis[CONTEXT_KEY] = null;
@@ -25,4 +26,9 @@ export async function getNestContext() {
 export async function getAuthController() {
   const ctx = await getNestContext();
   return ctx.get(AuthController);
+}
+
+export async function getStockController() {
+  const ctx = await getNestContext();
+  return ctx.get(StockController);
 }

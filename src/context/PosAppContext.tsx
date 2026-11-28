@@ -14,6 +14,13 @@ export interface AuthBranch {
   isMain: boolean;
 }
 
+export interface AuthBusinessCategory {
+  id: string;
+  slug: string;
+  name: string;
+  isPrimary?: boolean;
+}
+
 export interface AuthBusiness {
   id: string;
   name: string;
@@ -22,6 +29,8 @@ export interface AuthBusiness {
   timezone: string;
   shopKit: ShopKitId;
   status: string;
+  categories?: AuthBusinessCategory[];
+  categorySlugs?: string[];
 }
 
 export interface AuthUser {

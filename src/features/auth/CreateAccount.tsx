@@ -132,6 +132,11 @@ can1: ['Sell for cash and print bills', 'Cash par sale aur bill print', 'نقد 
 can3: ['Khata, returns and price changes stay with the owner', 'Khata, returns aur qeemat owner ke paas', 'کھاتہ، واپسی اور قیمت مالک کے پاس'],
 signedToast: ['Signed in · opening Home', 'Sign in ho gaya · Home khul raha hai', 'سائن اِن ہو گیا · ہوم کھل رہا ہے']
 };
+var REG_CATS = {
+footwear: ['Footwear', 'Joote', 'جوتے', 'Shoes, chappals, khussas, sandals & shoe care', 'Joote, chappal, khussa, sandal aur shoe care', 'جوتے، چپل، کھسہ، سینڈل اور شو کیئر', 'shoe'],
+bags: ['Bags', 'Bags', 'بیگز', 'Handbags, backpacks, clutches & travel bags', 'Handbags, backpacks, clutches aur travel bags', 'ہینڈ بیگز، بیک پیک، کلچ اور ٹریول بیگز', 'bag']
+};
+var REG_CAT_ORDER = ['footwear', 'bags'];
 var KN = {
 clothing: ['Clothing and fashion', 'Kapray aur fashion', 'کپڑے اور فیشن', 'Suits, kurtas, lawn, kids wear', 'Suit, kurta, lawn, bachon ke kapray', 'سوٹ، کرتا، لان، بچوں کے کپڑے', 'shirt'],
 shoes: ['Footwear', 'Joote', 'جوتے', 'Shoes, chappals, khussas, sandals', 'Joote, chappal, khussa, sandal', 'جوتے، چپل، کھسہ، سینڈل', 'shoe'],
@@ -180,7 +185,7 @@ var p = props || {}, step = p.step || 'welcome', demo = p.demo || 'none', fill =
 var f = flowOf(step), idx = f === 'welcome' ? -1 : FLOWS[f].indexOf(step === 'building' ? 'ready' : step);
 var past = function (st) { return f === 'create' && FLOWS.create.indexOf(st) < idx; };
 this.state = {
-step: step, lang: p.lang || 'en', kit: p.kit || 'shoes', demo: demo,
+step: step, lang: p.lang || 'en', kit: p.kit || 'shoes', selectedCategories: ['footwear'], demo: demo,
 phone: fill || past('phone') ? (demo === 'taken' ? '3001234567' : '3214567890') : '', agree: fill, code: (step === 'code' || step === 'joinCode' || step === 'reset') ? (demo === 'codeError' ? WRONG_CODE : (fill ? '482913' : '')) : '',
 codeBad: demo === 'codeError', name: fill ? (f === 'join' ? 'Ali Hassan' : 'Hamza Sheikh') : '', email: fill && f === 'create' ? 'hamza@yourshop.pk' : '',
 pw: fill ? (demo === 'weak' ? 'hamza' : 'Stride2026') : '', pwConfirm: fill ? (demo === 'weak' ? 'hamza' : 'Stride2026') : '', pwShown: demo === 'weak', user: fill ? '0321 4567890' : '', keep: false, signBad: demo === 'wrongPassword', signErrMsg: null,
@@ -249,11 +254,19 @@ var fill = function (str, o) { return String(str).replace(/\{(\w+)\}/g, function
 var F = ur ? { body: "'Noto Naskh Arabic',Outfit,serif", head: "'Noto Naskh Arabic',Outfit,serif", base: 18, small: 15, tiny: 14, label: 16, h1: phone ? 24 : 30, btn: 18, rail: 17, railTitle: 20, choice: 19, pitch: 28, pitchPhone: 20, lh: 1.85, lhHead: 1.6 }
 : { body: "Outfit,'Segoe UI',Roboto,system-ui,sans-serif", head: "Outfit,sans-serif", base: 16, small: 14, tiny: 12, label: 14, h1: phone ? 24 : 30, btn: 16, rail: 15, railTitle: 18, choice: 17, pitch: W < 1180 ? 28 : 34, pitchPhone: 20, lh: 1.5, lhHead: 1.2 };
 var step = s.step, flow = flowOf(step), welcome = step === 'welcome';
-var L = { padTop: phone ? 18 : (welcome ? 44 : 40), padX: phone ? (W < 420 ? 14 : 20) : (welcome ? (W < 1180 ? 32 : 56) : (W < 1180 ? 28 : 48)), choiceH: phone ? 80 : 96, kindCols: W < 540 ? 2 : (phone ? 3 : 4), kindH: phone ? 108 : 118, suCols: phone ? '1fr' : 'minmax(0,1.5fr) repeat(3,minmax(0,1fr))', sumCols: phone ? 'repeat(2,minmax(0,1fr))' : 'repeat(4,minmax(0,1fr))' };
+var L = { padTop: phone ? 18 : (welcome ? 44 : 40), padX: phone ? (W < 420 ? 14 : 20) : (welcome ? (W < 1180 ? 32 : 56) : (W < 1180 ? 28 : 48)), choiceH: phone ? 80 : 96, kindCols: W < 540 ? 1 : 2, kindH: phone ? 114 : 128, suCols: phone ? '1fr' : 'minmax(0,1.5fr) repeat(3,minmax(0,1fr))', sumCols: phone ? 'repeat(2,minmax(0,1fr))' : 'repeat(4,minmax(0,1fr))' };
 var digits10 = normalizePkPhone(s.phone), phoneOk = /^3\d{9}$/.test(digits10);
 var phoneShow = '+92 ' + digits10.slice(0, 3) + ' ' + digits10.slice(3);
-var kit = s.kit, kn = KN[kit] || KN.shoes, kitObj = kitById(kit), cats = (SHOPCATS[kit] || []).map(function (c) { return c[1]; });
-var kitName = kn[li], type0 = ((SHOPCATS[kit] || [])[0] || [])[2] || 'simple', unit = kitObj.unit || 'piece';
+var selectedCats = Array.isArray(s.selectedCategories) ? s.selectedCategories : ['footwear'];
+var hasFootwear = selectedCats.indexOf('footwear') >= 0;
+var hasBags = selectedCats.indexOf('bags') >= 0;
+var kit = 'shoes', kn = KN.shoes, kitObj = kitById('shoes');
+var cats = [];
+if (hasFootwear) cats.push('Men', 'Ladies', 'Kids', 'Shoe Care');
+if (hasBags) cats.push('Handbags', 'Backpacks & Totes', 'Clutches & Travel');
+var selectedCatLabels = selectedCats.map(function (slug) { return (REG_CATS[slug] || REG_CATS.footwear)[li]; });
+var kitName = selectedCatLabels.length > 0 ? selectedCatLabels.join(' & ') : 'your shop';
+var type0 = 'sc', unit = hasFootwear && !hasBags ? 'pair' : 'piece';
 var cityShown = s.city === 'Other' ? ((s.cityName || '').trim() || '—') : s.city;
 var shopName = (s.shop || '').trim() || 'Stride Footwear', first = (s.name || 'Ali Hassan').split(' ')[0];
 // password rules
@@ -437,15 +450,21 @@ next = function () {
   self.go('kind');
 };
 } else if (step === 'kind') {
+why = selectedCats.length === 0 ? 'Select at least one business category (Footwear or Bags).' : '';
 nextLabel = t.createB;
 next = async function () {
   if (s.busy) return;
+  if (selectedCats.length === 0) {
+    self.setState({ tried: true });
+    self.toast('Select at least one business category (Footwear or Bags).');
+    return;
+  }
   if (!s.verificationToken) {
     self.toast('Please verify your phone number first.');
     self.go('phone');
     return;
   }
-  if (P.onKitChange) P.onKitChange(s.kit);
+  if (P.onKitChange) P.onKitChange('shoes');
   self.setState({ step: 'building', built: 1, busy: true, tried: false, serverErr: null });
   var stepTimer1 = setTimeout(function () { self.setState(function (prev) { return prev.step === 'building' ? { built: Math.max(prev.built, 2) } : null; }); }, 350);
   var stepTimer2 = setTimeout(function () { self.setState(function (prev) { return prev.step === 'building' ? { built: Math.max(prev.built, 3) } : null; }); }, 700);
@@ -462,7 +481,8 @@ next = async function () {
     city: cityShown,
     area: (s.area || '').trim() || undefined,
     branchCount: String(s.br || 1),
-    shopKit: s.kit
+    shopKit: 'shoes',
+    businessCategories: selectedCats
   });
 
   if (!regRes.ok) {
@@ -488,7 +508,7 @@ next = async function () {
   }, 450);
 };
 } else if (step === 'ready') {
-nextIsLink = true; nextLabel = t.counterB; nextHref = 'SetupDevice.dc.html'; secHas = true; secLabel = t.homeB; secHref = (kit === 'shoes' ? 'AppHomeShoes' : 'App') + '.dc.html';
+nextIsLink = true; nextLabel = t.counterB; nextHref = 'SetupDevice.dc.html'; secHas = true; secLabel = t.homeB; secHref = 'AppHomeShoes.dc.html';
 } else if (step === 'signin') {
 why = !userTrim ? 'Enter your mobile number or email' : (!userValid ? 'Enter a valid mobile number (03xx...) or email' : (!pw ? 'Enter your password' : (pw.length < 4 ? 'Password must be at least 4 characters' : '')));
 nextLabel = t.signinB;
@@ -581,11 +601,39 @@ secHas = true; secLabel = 'Staff PIN pad'; secHref = 'Login.dc.html';
 var backTo = { phone: 'welcome', code: 'phone', you: 'code', shop: 'you', kind: 'shop', signin: 'welcome', forgot: 'signin', reset: 'forgot', join: 'welcome', joinCode: 'join', joinPin: 'joinCode' };
 var hasBack = !!backTo[step];
 var onEnter = function (e) { if (e.key === 'Enter' && !s.busy) { e.preventDefault(); next(); } };
-// kind cards
-var kits = KORDER.map(function (id) { var on = id === kit, k = KN[id]; return { name: k[li], sub: k[3 + li], d: ICONS[k[6]] || ICONS.layers, on: on ? 'true' : 'false', bd: on ? '2px solid #2E46A0' : '1px solid #E9E1D5', bg: on ? '#EEF5FE' : '#ffffff', icBg: on ? '#ffffff' : '#F6F0E7', icFg: '#162660', pick: function () { self.setState({ kit: id }); if (P.onKitChange) P.onKitChange(id); } }; });
-var bcKey = kitObj.barcode === 'maker' ? 'maker' : (kitObj.barcode === 'serial' || kit === 'mobile' ? 'serial' : 'zyro');
-var kitFacts = [[t.k_asks, (ASKS[type0] || ASKS.simple)[li]], [t.k_counts, (UNIT[unit] || UNIT.piece)[li]], [t.k_labels, BC[bcKey][li]]].map(function (x) { return { k: x[0], v: x[1] }; });
-var kitCats = (cats.length ? cats : [kit === 'other' ? 'General' : '']).map(function (c) { return { t: c }; });
+// kind cards (multi-select: Footwear & Bags only)
+var kits = REG_CAT_ORDER.map(function (slug) {
+  var on = selectedCats.indexOf(slug) >= 0;
+  var k = REG_CATS[slug];
+  return {
+    slug: slug,
+    name: k[li],
+    sub: k[3 + li],
+    d: ICONS[k[6]] || ICONS.layers,
+    on: on ? 'true' : 'false',
+    checked: on,
+    bd: on ? '2px solid #2E46A0' : (s.tried && selectedCats.length === 0 ? '2px solid #B42318' : '1px solid #E9E1D5'),
+    bg: on ? '#EEF5FE' : '#ffffff',
+    icBg: on ? '#ffffff' : '#F6F0E7',
+    icFg: '#162660',
+    pick: function () {
+      self.setState(function (prev) {
+        var cur = Array.isArray(prev.selectedCategories) ? prev.selectedCategories.slice() : [];
+        var ix = cur.indexOf(slug);
+        if (ix >= 0) cur.splice(ix, 1);
+        else cur.push(slug);
+        return { selectedCategories: cur, kit: 'shoes', tried: false, serverErr: null };
+      });
+      if (P.onKitChange) P.onKitChange('shoes');
+    }
+  };
+});
+var asksText = hasFootwear && hasBags
+  ? 'colours, sizes (EU/UK for footwear, bag sizes/one size) & opening stock'
+  : (hasFootwear ? 'colours, EU/UK sizes, shoe care packs & opening stock' : 'colours, sizes/one size, dimensions & opening stock');
+var countsText = hasFootwear && hasBags ? 'Pairs (footwear) & Pieces (bags)' : (hasFootwear ? 'Pairs & Care pieces' : 'Pieces');
+var kitFacts = [[t.k_asks, asksText], [t.k_counts, countsText], [t.k_labels, BC.zyro[li]]].map(function (x) { return { k: x[0], v: x[1] }; });
+var kitCats = (cats.length ? cats : ['Select a category above']).map(function (c) { return { t: c }; });
 // building
 var B = [fill(t.bl1, { name: s.name || 'Hamza Sheikh' }), fill(t.bl2, { city: cityShown }), fill(t.bl3, { cats: cats.join(', ') || 'General' }), t.bl4, t.bl5];
 var build = B.map(function (txt, i) { var done = i < s.built, now = i === s.built; return { t: txt, bg: done || now ? '#ffffff' : '#F8F2E9', fg: done || now ? '#162660' : '#5B6585', dotBg: done ? '#E8F6EE' : (now ? '#EAF2FD' : '#F6F0E7'), dotFg: done ? '#14532D' : (now ? '#24398A' : '#8A8276'), d: done ? ICONS.check : (now ? ICONS.refresh : ICONS.clock), anim: now ? 'zspin 1s linear infinite' : 'none', sr: done ? ', ' + t.met : (now ? ', ' + t.working : ', ' + t.waiting) }; });
@@ -1065,14 +1113,20 @@ export default class CreateAccount extends CreateAccountBase {
 
                 {Boolean(v?.isKind) ? (
                   <>
-                    <div role="radiogroup" aria-label={String(v?.t?.h_kind || '')} style={dcStyle(("display:grid;grid-template-columns:repeat(" + dcStr(v?.L?.kindCols) + ",minmax(0,1fr));gap:10px"))}>
+                    <div style={dcStyle(("font-size:" + dcStr(v?.F?.small) + "px;color:#5B6585;margin-top:-8px"))}>{"Select one or both categories for your shop."}</div>
+                    <div role="group" aria-label={String(v?.t?.h_kind || '')} style={dcStyle(("display:grid;grid-template-columns:repeat(" + dcStr(v?.L?.kindCols) + ",minmax(0,1fr));gap:12px;max-width:660px"))}>
                       {(v?.kits || []).map((k: any, $index: number) => (
-                        <button key={$index} type="button" role="radio" aria-checked={k?.on === 'true'} onClick={k?.pick} className="opt" style={dcStyle(("min-height:" + dcStr(v?.L?.kindH) + "px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:6px;padding:12px 14px;border:" + dcStr(k?.bd) + ";border-radius:14px;background:" + dcStr(k?.bg) + ";text-align:start;color:#162660;font-family:" + dcStr(v?.F?.body)))}>
-                          <span style={dcStyle(("width:36px;height:36px;border-radius:999px;background:" + dcStr(k?.icBg) + ";color:" + dcStr(k?.icFg) + ";display:flex;align-items:center;justify-content:center"))}>
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={String(k?.d || '')} /></svg>
-                          </span>
-                          <span style={dcStyle(("font-size:" + dcStr(v?.F?.base) + "px;font-weight:700;line-height:1.25"))}>{dcStr(k?.name)}</span>
-                          <span style={dcStyle(("font-size:" + dcStr(v?.F?.tiny) + "px;line-height:1.35;color:#5B6585"))}>{dcStr(k?.sub)}</span>
+                        <button key={$index} type="button" role="checkbox" aria-checked={k?.on === 'true'} onClick={k?.pick} className="opt" style={dcStyle(("min-height:" + dcStr(v?.L?.kindH) + "px;position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;padding:16px 18px;border:" + dcStr(k?.bd) + ";border-radius:14px;background:" + dcStr(k?.bg) + ";text-align:start;color:#162660;font-family:" + dcStr(v?.F?.body)))}>
+                          <div style={dcStyle("width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px")}>
+                            <span style={dcStyle(("width:40px;height:40px;border-radius:999px;background:" + dcStr(k?.icBg) + ";color:" + dcStr(k?.icFg) + ";display:flex;align-items:center;justify-content:center"))}>
+                              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={String(k?.d || '')} /></svg>
+                            </span>
+                            <span aria-hidden="true" style={dcStyle(("width:24px;height:24px;border-radius:7px;display:flex;align-items:center;justify-content:center;background:" + (k?.checked ? "#162660" : "#ffffff") + ";border:" + (k?.checked ? "2px solid #162660" : "2px solid #C8BCAA") + ";color:#ffffff"))}>
+                              {Boolean(k?.checked) ? (<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d={String(v?.ic?.check || '')} /></svg>) : null}
+                            </span>
+                          </div>
+                          <span style={dcStyle(("font-size:" + dcStr(v?.F?.choice) + "px;font-weight:700;line-height:1.25"))}>{dcStr(k?.name)}</span>
+                          <span style={dcStyle(("font-size:" + dcStr(v?.F?.small) + "px;line-height:1.4;color:#5B6585"))}>{dcStr(k?.sub)}</span>
                         </button>
                       ))}
                     </div>

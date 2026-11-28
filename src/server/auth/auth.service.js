@@ -95,8 +95,142 @@ export class AuthService {
     return false;
   }
 
+  async _loadBusinessCategories(admin, businessId, shopKit) {
+    const LABEL_MAP = { footwear: 'Footwear', bags: 'Bags' };
+    if (businessId) {
+      const { data: rows, error } = await admin
+        .from('business_category_assignments')
+        .select('is_primary, business_categories(id, slug, name)')
+        .eq('business_id', businessId)
+        .order('is_primary', { ascending: false })
+        .order('created_at', { ascending: true });
+
+      if (!error && Array.isArray(rows) && rows.length > 0) {
+        const mapped = rows
+          .map((r) => {
+            const cat = r.business_categories;
+            if (!cat?.slug) return null;
+            return {
+              id: cat.id,
+              slug: cat.slug,
+              name: cat.name || LABEL_MAP[cat.slug] || cat.slug,
+              isPrimary: Boolean(r.is_primary),
+            };
+          })
+          .filter(Boolean);
+        if (mapped.length > 0) return mapped;
+      }
+
+      // Fallback to business_settings.settings_payload.business_categories if migration 0014 hasn't run yet
+      const { data: settingsRow } = await admin
+        .from('business_settings')
+        .select('settings_payload')
+        .eq('business_id', businessId)
+        .maybeSingle();
+
+      const storedSlugs = settingsRow?.settings_payload?.business_categories;
+      if (Array.isArray(storedSlugs) && storedSlugs.length > 0) {
+        return storedSlugs
+          .map((slug, idx) => ({
+            id: slug,
+            slug,
+            name: LABEL_MAP[slug] || slug,
+            isPrimary: idx === 0,
+          }));
+      }
+    }
+
+    // Backward-compatible default for legacy businesses
+    if (shopKit === 'bags') {
+      return [{ id: 'bags', slug: 'bags', name: 'Bags', isPrimary: true }];
+    }
+    return [{ id: 'footwear', slug: 'footwear', name: 'Footwear', isPrimary: true }];
+  }
+
+  async _persistBusinessCategoriesAndStarters(admin, businessId, slugs) {
+    if (!businessId || !Array.isArray(slugs) || slugs.length === 0) return;
+
+    // 1. Try atomic RPC from migration 0014
+    const { error: rpcErr } = await admin.rpc('set_business_categories', {
+      p_business_id: businessId,
+      p_slugs: slugs,
+    });
+
+    if (rpcErr) {
+      // Fallback: direct table inserts if RPC missing, then settings_payload fallback
+      const { data: catRows } = await admin
+        .from('business_categories')
+        .select('id, slug')
+        .in('slug', slugs);
+
+      if (Array.isArray(catRows) && catRows.length > 0) {
+        const bySlug = new Map(catRows.map((c) => [c.slug, c.id]));
+        const assigns = slugs
+          .map((slug, idx) =>
+            bySlug.has(slug)
+              ? { business_id: businessId, category_id: bySlug.get(slug), is_primary: idx === 0 }
+              : null
+          )
+          .filter(Boolean);
+        if (assigns.length > 0) {
+          await admin
+            .from('business_category_assignments')
+            .upsert(assigns, { onConflict: 'business_id,category_id' });
+        }
+      }
+    }
+
+    // Also mirror in business_settings.settings_payload as resilient backup
+    const { data: existingSettings } = await admin
+      .from('business_settings')
+      .select('id, settings_payload')
+      .eq('business_id', businessId)
+      .maybeSingle();
+
+    if (existingSettings?.id) {
+      const nextPayload = {
+        ...(existingSettings.settings_payload || {}),
+        business_categories: slugs,
+      };
+      await admin
+        .from('business_settings')
+        .update({ settings_payload: nextPayload })
+        .eq('id', existingSettings.id);
+    }
+
+    // 2. Seed starter product categories for selected business categories if none exist yet
+    const { count: existingCatCount } = await admin
+      .from('categories')
+      .select('id', { count: 'exact', head: true })
+      .eq('business_id', businessId)
+      .is('deleted_at', null);
+
+    if ((existingCatCount || 0) === 0) {
+      const starterRows = [];
+      let sortOrder = 1;
+      if (slugs.includes('footwear')) {
+        starterRows.push(
+          { business_id: businessId, name: 'Men', category_type: 'footwear', department: 'men', sort_order: sortOrder++, is_active: true },
+          { business_id: businessId, name: 'Ladies', category_type: 'footwear', department: 'women', sort_order: sortOrder++, is_active: true },
+          { business_id: businessId, name: 'Kids', category_type: 'footwear', department: 'kids', sort_order: sortOrder++, is_active: true },
+          { business_id: businessId, name: 'Shoe Care', category_type: 'shoe_care', department: 'shoe_care', sort_order: sortOrder++, is_active: true }
+        );
+      }
+      if (slugs.includes('bags')) {
+        starterRows.push(
+          { business_id: businessId, name: 'Handbags', category_type: 'bags', department: 'bags', sort_order: sortOrder++, is_active: true },
+          { business_id: businessId, name: 'Backpacks & Totes', category_type: 'bags', department: 'bags', sort_order: sortOrder++, is_active: true },
+          { business_id: businessId, name: 'Clutches & Travel', category_type: 'bags', department: 'bags', sort_order: sortOrder++, is_active: true }
+        );
+      }
+      if (starterRows.length > 0) {
+        await admin.from('categories').insert(starterRows);
+      }
+    }
+  }
+
   /**
-   * Builds a strictly safe user profile with business, role, and branches.
+   * Builds a strictly safe user profile with business, role, branches, and business categories.
    * Never includes password hashes, OTP hashes, or raw auth tokens.
    */
   async buildSafeUserProfile(authUser) {
@@ -135,16 +269,21 @@ export class AuthService {
     const roleRecord = membership?.roles || null;
 
     let branches = [];
+    let businessCategories = [];
     if (business?.id) {
-      const { data: branchRows } = await admin
-        .from('branches')
-        .select('id, name, code, city, address, phone, is_main, is_active')
-        .eq('business_id', business.id)
-        .eq('is_active', true)
-        .is('deleted_at', null)
-        .order('is_main', { ascending: false })
-        .order('created_at', { ascending: true });
-      branches = branchRows || [];
+      const [branchRes, cats] = await Promise.all([
+        admin
+          .from('branches')
+          .select('id, name, code, city, address, phone, is_main, is_active')
+          .eq('business_id', business.id)
+          .eq('is_active', true)
+          .is('deleted_at', null)
+          .order('is_main', { ascending: false })
+          .order('created_at', { ascending: true }),
+        this._loadBusinessCategories(admin, business.id, business.shop_kit),
+      ]);
+      branches = branchRes.data || [];
+      businessCategories = cats;
     }
 
     const primaryBranch = branches.find((b) => b.is_main) || branches[0] || null;
@@ -179,8 +318,10 @@ export class AuthService {
             phone: business.phone,
             currency: business.currency || 'PKR',
             timezone: business.timezone || 'Asia/Karachi',
-            shopKit: business.shop_kit || 'clothing',
+            shopKit: business.shop_kit || 'shoes',
             status: business.status || 'active',
+            categories: businessCategories,
+            categorySlugs: businessCategories.map((c) => c.slug),
           }
         : null,
       branch: primaryBranch
@@ -337,6 +478,26 @@ export class AuthService {
       throw new InternalServerErrorException(
         'Could not set up your shop workspace. Please try again.'
       );
+    }
+
+    // 2b. Save multi-category selections & starter product categories for the newly created business
+    const { data: createdMembership } = await admin
+      .from('business_members')
+      .select('business_id')
+      .eq('user_id', userId)
+      .is('deleted_at', null)
+      .order('joined_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (createdMembership?.business_id && Array.isArray(dto.businessCategories)) {
+      await this._persistBusinessCategoriesAndStarters(
+        admin,
+        createdMembership.business_id,
+        dto.businessCategories
+      ).catch((err) => {
+        console.error('[ZYRO Auth Persist Business Categories Error]', err?.message);
+      });
     }
 
     // 3. Establish an authenticated session via Supabase Auth signInWithPassword

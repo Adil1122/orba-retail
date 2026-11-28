@@ -1,377 +1,1961 @@
-// @ts-nocheck
 'use client';
 
-import React from 'react';
-import { dcStyle, dcStr, dcLinkClick, dcHref } from '@/lib/dcRuntime';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ART,
-  ICONS,
-  KEEP,
-  SET,
-  SW,
-  artFor,
-  digits,
-  easyArticleLabels,
-  focusArticle,
-  focusEntry,
-  fwBagQty,
-  fwBagUI,
-  fwCashError,
-  fwMode,
-  keepSync,
-  m2Match,
-  m2Node,
-  m2Nodes,
-  m2Path,
-  m4Purchases,
-  m5Hub,
-  m6Hub,
-  m7Hub,
-  m8Hub,
-  m9Hub,
-  m10Hub,
-  m11Hub,
-  m11Text,
-  m12Hub,
-  n,
-  oi3Batch,
-  oi3Foot,
-  oi3Handoff,
-  oi3Pending,
-  oi3State,
-  oi5Feet,
-  oi6Clone,
-  rs,
-  scAliasFor,
-  scHistoryUI,
-  scQuickBag,
-  sfCollections,
-  sfCurrentCategory,
-  sfManage,
-  sfMeta,
-  sfStore,
-  stockReorderExport,
-  toInt,
-  v21Purchase,
-  v21State,
-  v21Stock,
-  v21UI,
-  v26Catalogue,
-  v26LabelLink,
-  v27ArticleLabels
-} from '@/lib/common';
+  Plus,
+  Search,
+  Lock,
+  ChevronRight,
+  Tag,
+  RotateCcw,
+  RefreshCw,
+  FolderTree,
+  Package,
+} from 'lucide-react';
+import { stockApi } from '@/lib/stockApi';
+import {
+  AddProductModal,
+  type SizeSetItem,
+  type StockCategoryItem,
+} from './stockModals/AddProductModal';
+import { ProductDetailModal } from './stockModals/ProductDetailModal';
+import { ReceiveStockModal } from './stockModals/ReceiveStockModal';
+import { PurchasesModal } from './stockModals/PurchasesModal';
+import { LabelsModal } from './stockModals/LabelsModal';
+import { StockOperationsModal } from './stockModals/StockOperationsModal';
+import { CategoriesModal } from './stockModals/CategoriesModal';
 
-var __G: any = typeof window !== 'undefined' ? window : globalThis;
+interface InventoryProps {
+  kit?: string;
+  demo?: string;
+  role?: string;
+  w?: number;
+  h?: number;
+  preview?: boolean;
+  authUser?: any;
+  onNavigate?: (page: string, opts?: any) => void;
+}
 
-const DEFAULT_PROPS: Record<string, any> = {
-  "kit": "shoes",
-  "demo": "list",
-  "role": "owner",
-  "w": 1048,
-  "h": 736
-};
+type ViewTab = 'catalogue' | 'matrix' | 'archived';
 
-var TODAY = { y: 2026, m: 11, d: 14 };
-var RUNS = { m: ['39', '40', '41', '42', '43', '44', '45'], w: ['36', '37', '38', '39', '40', '41'], k: ['28', '29', '30', '31', '32', '33', '34', '35'] };
-var CORE_L = { m: ['40', '41', '42', '43'], w: ['37', '38', '39'], k: ['30', '31', '32', '33'] };
-function isCore(it, z) { return (CORE_L[it.run] || []).indexOf(z) >= 0; }
-var CURVES = { m: [[12, [1, 2, 2, 3, 2, 1, 1]], [24, [2, 3, 5, 5, 4, 3, 2]]], w: [[12, [1, 2, 3, 3, 2, 1]], [24, [2, 4, 6, 6, 4, 2]]], k: [[12, [1, 1, 2, 2, 2, 2, 1, 1]], [24, [2, 2, 4, 4, 4, 4, 2, 2]]] };
-var FW = [
-  { id: 'oxford', name: 'Leather Oxford', art: 'sneaker', no: 'ART 7012', cat: 'men', type: 'Formal', run: 'm', price: 7490, sold: 14, st: { Black: [1, 2, 0, 0, 3, 2, 1], Brown: [0, 1, 2, 2, 1, 1, 0] } },
-  { id: 'loafer', name: 'Penny Loafer', art: 'sneaker', no: 'ART 7031', cat: 'men', type: 'Formal', run: 'm', price: 6990, sold: 9, st: { Black: [1, 2, 3, 3, 2, 1, 1], Tan: [1, 1, 2, 2, 2, 1, 0] } },
-  { id: 'peshawari', name: 'Peshawari Chappal', art: 'chappal', no: 'ART 5104', cat: 'men', type: 'Chappal', run: 'm', price: 3990, sold: 31, st: { Brown: [2, 3, 1, 0, 2, 2, 1], Black: [1, 2, 3, 3, 2, 2, 1], Tan: [0, 1, 1, 1, 1, 0, 0] } },
-  { id: 'jogger', name: 'Comfort Jogger', art: 'sneaker', no: 'ART 9201', cat: 'men', type: 'Joggers', run: 'm', price: 4490, sold: 22, st: { Grey: [1, 2, 3, 3, 2, 1, 1], Navy: [1, 2, 2, 3, 2, 1, 1], White: [0, 1, 2, 2, 1, 1, 0] } },
-  { id: 'sandal', name: 'Leather Sandal', art: 'chappal', no: 'ART 5220', cat: 'men', type: 'Sandals', run: 'm', price: 2990, sold: 0, st: { Brown: [2, 3, 4, 4, 3, 2, 2] } },
-  { id: 'slide', name: 'Everyday Slide', art: 'chappal', no: 'ART 6001', cat: 'men', type: 'Slippers', run: 'm', price: 1290, sold: 40, st: { Black: [2, 3, 1, 1, 2, 1, 1], Navy: [1, 1, 1, 0, 1, 1, 0] } },
-  { id: 'khussa', name: 'Embroidered Khussa', art: 'khussa', no: 'ART 3305', cat: 'women', type: 'Khussa', run: 'w', price: 2490, sold: 18, st: { Maroon: [1, 2, 3, 2, 1, 1], Gold: [1, 0, 0, 1, 1, 0], Black: [1, 2, 2, 2, 1, 1] } },
-  { id: 'pump', name: 'Block Heel Pump', art: 'khussa', no: 'ART 3412', cat: 'women', type: 'Heels', run: 'w', price: 4990, sold: 6, st: { Black: [1, 2, 2, 2, 1, 1], Beige: [1, 1, 2, 1, 1, 0] } },
-  { id: 'flat', name: 'Flat Sandal', art: 'chappal', no: 'ART 3520', cat: 'women', type: 'Sandals', run: 'w', price: 2690, sold: 0, st: { Tan: [2, 3, 3, 3, 2, 2], White: [1, 2, 2, 2, 1, 1] } },
-  { id: 'school', name: 'School Shoe', art: 'sneaker', no: 'ART 1101', cat: 'kids', type: 'School', run: 'k', price: 2490, sold: 27, st: { Black: [2, 2, 3, 0, 0, 2, 1, 1] } },
-  { id: 'kidsneaker', name: 'Kids Sneaker', art: 'sneaker', no: 'ART 1220', cat: 'kids', type: 'Sneakers', run: 'k', price: 2890, sold: 11, st: { Navy: [1, 1, 2, 2, 2, 1, 1, 0], Rose: [1, 1, 1, 2, 1, 1, 0, 0] } },
-  { id: 'polish', name: 'Shoe Care Kit', art: '', no: 'ART 8001', cat: 'acc', type: 'Polish and brush', run: '', price: 650, sold: 12, qty: 40 }
-];
-var FWCATS = [['all', 'All'], ['men', 'Men'], ['women', 'Women'], ['kids', 'Kids'], ['acc', 'Shoe care']];
-var PH = [
-  { id: 'panadol', name: 'Panadol 500 mg', maker: 'GSK · 20 tablets', cat: 'tablets', rack: 'A-1', price: 160, b: [['PN-2611', '2027-08', 40], ['PN-2702', '2028-01', 60]] },
-  { id: 'augmentin', name: 'Augmentin 625 mg', maker: 'GSK · 6 tablets', cat: 'tablets', rack: 'A-2', price: 485, b: [['AG-1907', '2026-12', 8], ['AG-2003', '2027-06', 20]] },
-  { id: 'brufen', name: 'Brufen 400 mg', maker: 'Abbott · 30 tablets', cat: 'tablets', rack: 'A-2', price: 210, b: [['BR-2209', '2026-10', 5], ['BR-2410', '2027-10', 30]] },
-  { id: 'risek', name: 'Risek 20 mg', maker: 'Getz · 14 capsules', cat: 'tablets', rack: 'A-4', price: 390, b: [['RS-2405', '2027-05', 0]] },
-  { id: 'glucophage', name: 'Glucophage 500 mg', maker: 'Merck · 50 tablets', cat: 'tablets', rack: 'A-5', price: 295, b: [['GL-2312', '2027-11', 18]] },
-  { id: 'calpol', name: 'Calpol Syrup', maker: 'GSK · 120 ml', cat: 'syrups', rack: 'B-1', price: 175, b: [['CP-2311', '2027-03', 24]] },
-  { id: 'hydryllin', name: 'Hydryllin Syrup', maker: 'Searle · 120 ml', cat: 'syrups', rack: 'B-2', price: 140, b: [['HY-2102', '2026-12', 6]] },
-  { id: 'ceftriaxone', name: 'Ceftriaxone 1 g', maker: 'Injection · 1 vial', cat: 'injections', rack: 'C-1', price: 320, b: [['CF-2408', '2027-02', 12]] },
-  { id: 'mixtard', name: 'Mixtard 30', maker: 'Novo Nordisk · 10 ml vial · fridge', cat: 'injections', rack: 'Fridge', price: 1650, b: [['MX-2501', '2027-01', 4]] },
-  { id: 'strips', name: 'Accu-Chek strips', maker: 'Roche · 50 strips', cat: 'devices', rack: 'D-1', price: 3450, b: [['AC-2406', '2027-09', 15]] },
-  { id: 'cetaphil', name: 'Cetaphil Cleanser', maker: 'Galderma · 236 ml', cat: 'care', rack: 'E-2', price: 3290, b: [['CT-2404', '2028-04', 7]] },
-  { id: 'ors', name: 'ORS sachet', maker: 'Searle · 1 sachet', cat: 'care', rack: 'E-4', price: 35, b: [['OR-2410', '2027-10', 140]] }
-];
-var PHCATS = [['all', 'All'], ['tablets', 'Tablets'], ['syrups', 'Syrups'], ['injections', 'Injections'], ['devices', 'Medical devices'], ['care', 'Personal care']];
-var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-function daysLeft(ym) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7); var end = Date.UTC(y, m, 0), now = Date.UTC(TODAY.y, TODAY.m - 1, TODAY.d); return Math.round((end - now) / 86400000); }
-function ymText(ym) { return MON[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4); }
-function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
-function fwTotal(it) { return it.st ? Object.keys(it.st).reduce(function (a, c) { return a + sum(it.st[c]); }, 0) : (it.qty || 0); }
-function fwGaps(it) { if (!it.st) return []; var g = []; Object.keys(it.st).forEach(function (c) { var r = it.st[c]; if (!sum(r)) return; it.sizes.forEach(function (z, i) { if (isCore(it, z) && !r[i]) g.push([c, z]); }); }); return g; }
-function fwLow(it) { return it.st ? Object.keys(it.st).some(function (c) { return it.st[c].some(function (v) { return v === 1; }); }) : (it.qty || 0) <= 5; }
-function oi2Minor(v){var s=String(v||'').trim();return /^\d{1,7}(\.\d{1,2})?$/.test(s)?Math.round(Number(s)*100):null;}
-function oi2Money(v){return 'Rs '+(v/100).toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2});}
-function oi2Variant(id,c,z){return 'OF-'+[id,c,z].map(function(v){return Array.from(String(v)).map(function(x){return x.codePointAt(0).toString(16);}).join('.');}).join('-');}
-var SHOE_COLS = ['Black', 'Brown', 'Tan', 'Coffee', 'Camel', 'Maroon', 'Navy', 'Grey', 'White', 'Cream', 'Beige', 'Mustard', 'Gold', 'Silver', 'Red', 'Rose', 'Olive'];
-function sizeSort(a) { var allNum = a.every(function (x) { return !isNaN(parseFloat(x)); }); return allNum ? a.slice().sort(function (x, y) { return parseFloat(x) - parseFloat(y); }) : a; }
-function spread(it, total) { var ci = it.sizes.map(function (z, k) { return isCore(it, z) ? k : -1; }).filter(function (k) { return k >= 0; }), mid = ci.length ? (ci[0] + ci[ci.length - 1]) / 2 : it.sizes.length / 2; var w = it.sizes.map(function (z, k) { return isCore(it, z) ? Math.max(2, 5 - Math.abs(k - mid) * 1.5) : 1; }), W = sum(w), out = w.map(function (x) { return Math.floor(total * x / W); }), rest = total - sum(out), i = 0; var order = it.sizes.map(function (z, k) { return k; }).sort(function (a, b) { return w[b] - w[a]; }); while (rest > 0) { out[order[i % order.length]]++; rest--; i++; } return out; }
-function phTotal(it) { return it.b.reduce(function (a, b) { return a + (daysLeft(b[1]) < 0 ? 0 : b[2]); }, 0); }
-function phExpired(it) { return it.b.filter(function (b) { return daysLeft(b[1]) < 0 && b[2] > 0; }); }
-function phSoon(it) { return it.b.filter(function (b) { var d = daysLeft(b[1]); return d >= 0 && d <= 60 && b[2] > 0; }); }
-function phNearest(it) { var live = it.b.filter(function (b) { return b[2] > 0; }).sort(function (a, b) { return a[1] < b[1] ? -1 : 1; }); return live[0] || null; }
-class InventoryBase extends React.Component<any, any> {
-  static defaultProps = DEFAULT_PROPS;
+function formatMoney(amount: number, currency = 'PKR') {
+  const num = Number(amount || 0);
+  const prefix = currency === 'PKR' ? 'Rs ' : `${currency} `;
+  return `${prefix}${num.toLocaleString('en-US')}`;
+}
 
-  constructor(props) {
-    super(props); var p = props || {}, kit = p.kit === 'pharmacy' ? 'pharmacy' : 'shoes', demo = p.demo || 'list';
-    var data = kit === 'shoes' ? FW.map(function (x) { var c = Object.assign({}, x); c.sizes = x.run ? RUNS[x.run].slice() : []; if (x.st) { c.st = {}; Object.keys(x.st).forEach(function (k) { c.st[k] = x.st[k].slice(); }); } return c; }) : PH.map(function (x) { return Object.assign({}, x, { b: x.b.map(function (b) { return b.slice(); }) }); });
-    var first = kit === 'shoes' ? 'oxford' : 'augmentin';
-    this.state = { kit: kit, data: data, tab: demo === 'tab2' ? 'gap' : (demo === 'tab3' ? (kit === 'shoes' ? 'idle' : 'expired') : 'all'), cat: 'all', q: '', open: demo === 'item' || demo === 'receive' || demo === 'editsc' || demo === 'adjust' ? first : null,
-      sheet: demo === 'item' ? 'item' : (demo === 'receive' ? 'receive' : (demo === 'insight' ? 'insight' : (demo === 'editsc' ? 'editsc' : (demo === 'adjust' ? 'adjust' : null)))), rc: null, rq: {}, oi2By:{}, oi2Purchase:{supplier:'',invoice:'',cost:'',paid:'0',tagged:false,way:'cash'}, oi2Receipt:null, oi2Review:false, picked: {}, rb: { no: '', exp: '', packs: '', cost: '' }, toast: null };
-    if (kit === 'pharmacy' && this.state.tab === 'gap') this.state.tab = 'soon';
-    if (demo === 'receive' && kit === 'shoes') { this.state.rc = 'Black'; this.state.rq = { 2: 3, 3: 3 }; this.state.oi2By={Black:{2:3,3:3}}; }
-    if (demo === 'editsc' && kit === 'shoes') { this.state.ed = { cols: ['Black', 'Brown', 'Maroon'], sizes: ['39', '40', '41', '42', '43', '44', '45', '46'], szIn: '' }; }
-    if (demo === 'adjust' && kit === 'shoes') { this.state.aj = { c: 'Black', z: '44', r: 'mismatch' }; }
-    if (demo === 'receive' && kit === 'pharmacy') this.state.rb = { no: 'AG-2204', exp: '2028-03', packs: '24', cost: '410' };
-    this.timers = {};
-  }
-  componentWillUnmount() { clearTimeout(this.timers.t); }
-  toast(t) { var self = this; this.setState({ toast: t }); clearTimeout(this.timers.t); this.timers.t = setTimeout(function () { self.setState({ toast: null }); }, 2800); }
-  nav(page, e) { var P = this.props || {}; if (P.onNavigate) { if (e && e.preventDefault) e.preventDefault(); P.onNavigate(page); } }
-  renderVals() {
-    keepSync(this, 'Inventory|' + ((this.props || {}).kit || 'shoes'), __G.__orbaQuickMode?['data','v26View','v26Cat','v26Query','v28Health','v28Sort','v26Open','v28Closed','sfCategory','sfStatus','sfLimit','simpleNotice']:['data']);
-    if(__G.__orbaQuickMode&&SET.m1ProductHandoff){let z=SET.m1ProductHandoff;SET.m1ProductHandoff=null;this.state=Object.assign({},this.state,{v26View:'all',v26Cat:z.kind,v26Query:z.sku,v28Health:'all',sfCategory:'',sfStatus:'active',sfLimit:24,v26Open:null,v28Closed:null,simpleNotice:z});}
-    var pr = function (k) { return n(k) + (k === 1 ? ' pair' : ' pairs'); };
-    var self = this, P = this.props || {}, s = this.state, fwk = s.kit === 'shoes', owner = (P.role || 'owner') === 'owner', viewOnly = P.role === 'cashier';
-    var W = +P.w || 1048, H = +P.h || 736, wide = W >= 920;
-    var seg = function (on) { return { bg: on ? '#ffffff' : 'transparent', fg: on ? '#162660' : '#454F70', sh: on ? '0 1px 2px rgba(22,30,60,.08)' : 'none' }; };
-    var pick = function (on) { return { on: on ? 'true' : 'false', border: on ? '2px solid #2E46A0' : '1px solid #D9CFC0', bg: on ? '#EEF5FE' : '#ffffff' }; };
-    if(fwk){var added=(__G.__orbaOi2Articles||[]).filter(function(x){return !s.data.some(function(y){return y.id===x.id;});});if(added.length){s.data=s.data.concat(added);KEEP['Inventory|shoes'].data=s.data;}}
-    var D = (__G.__orbaQuickMode&&fwMode()&&fwk)?s.data.filter(a=>!!a.st&&!sfMeta('footwear:'+a.id).archived):s.data, q = s.q.trim().toLowerCase();
-    var v26On=!!(__G.__orbaQuickMode&&fwMode()&&fwk),v26List=v26On&&s.v26View!=='matrix',v26Matrix=!v26List,cat=s.v26Cat||'all',qq=(s.v26Query||'').trim().toLowerCase(),cc=v26On?v26Catalogue():{rows:[],groups:[]},refresh=()=>self.setState({data:oi5Feet().map(oi6Clone),v26Rev:(self.state.v26Rev||0)+1});
-    var onProductSaved=(cat,sku,info)=>self.setState({v26View:"all",v26Cat:cat,v26Query:sku,v28Health:"all",sfCategory:"",sfStatus:"active",sfLimit:24,v26Open:null,v28Closed:null,simpleNotice:info||{sku,total:0,kind:cat}}),op=(tab,code)=>tab==='Transfers'?m7Hub('owner',refresh):v21UI('owner','stock',refresh,null,tab,code,false,onProductSaved),button=(t,run,active)=>({t,run,on:active?'true':'false',bg:active?'#162660':'white',fg:active?'white':'#162660'});var health=s.v28Health||'all',sort=s.v28Sort||'catalogue';
-    var checks={all:r=>true,low:r=>r.qty===1,out:r=>r.qty===0,labels:r=>r.labels>0,held:r=>r.held>0,damaged:r=>r.damaged>0,transit:r=>r.transit>0,offer:r=>!!r.offer};
-    var registry=v26On?oi3State().byCode:{}, exact=!!qq&&cc.rows.some(r=>[r.code,registry[r.code]?.alias,...scAliasFor(r.code).split(" ")].some(x=>String(x||'').toLowerCase()===qq));
-    var match=r=>{var alias=registry[r.code]?.alias||'';if(!qq)return true;if(exact)return [r.code,alias,...scAliasFor(r.code).split(" ")].some(x=>String(x).toLowerCase()===qq);var text=[r.name,r.article,r.code,alias,scAliasFor(r.code),r.colour,r.size,m11Text(r.scope+':'+r.id)].join(' ').toLowerCase();return qq.split(/\s+/).every(t=>text.includes(t));};
-    var sub=sfCurrentCategory(s.sfCategory),status=s.sfStatus||'active',sfGroupOK=g=>m2Match(g.key,sub)&&(status==='all'||(status==='archived')===!!sfMeta(g.key).archived);var scoped=cc.rows.filter(r=>(cat==='all'||cat===r.cat)&&sfGroupOK({key:r.scope+':'+r.id})&&match(r));
-    var found=cc.groups.filter(g=>(cat==='all'||cat===g.cat)&&sfGroupOK(g)).map(g=>({...g,variants:g.variants.filter(r=>match(r)&&(checks[health]||checks.all)(r))})).filter(g=>g.variants.length);
-    if(sort==='name')found.sort((a,b)=>a.name.localeCompare(b.name));if(sort==='low')found.sort((a,b)=>Math.min(...a.variants.map(r=>r.qty))-Math.min(...b.variants.map(r=>r.qty))||a.name.localeCompare(b.name));
-    var sfLimit=Math.max(24,s.sfLimit||24);var v26Rows=found.slice(0,sfLimit).map(g=>{var on=s.v26Open===g.key||(!!qq&&s.v28Closed!==g.key),sum=k=>g.variants.reduce((n,r)=>n+r[k],0);return {name:g.name,focusDetail:String(!!qq||on),focusAria:"Actions · "+g.name,productAria:"Open product · "+g.name,focusQuick:()=>focusArticle(g.key,owner,refresh,exact&&g.variants.length===1?g.variants[0].code:null),manage:()=>sfManage(g.key,refresh),canManage:owner,easyActive:owner&&!sfMeta(g.key).archived,easyReceiveText:g.unit==='pairs'?'Receive sizes':'Receive pieces',easyReceive:()=>v21UI('owner','stock',refresh,null,'Receive invoice',g.variants[0].code,g.unit==='pairs'),easyLabels:()=>exact&&g.variants.length===1?v26LabelLink(g.variants[0].code):easyArticleLabels(g.key),sfFlag:[sfMeta(g.key).archived?'Archived':'',m2Path(m2Node(sfMeta(g.key).categoryId))].filter(Boolean).join(' · '),sub:g.article+' · '+({men:'Men',women:'Ladies',kids:'Kids',bags:'Bags',acc:'Shoe care'}[g.cat]||g.cat),total:sum('qty')+' '+g.unit,meta:[g.variants.length+' matching variants',g.variants.length!==cc.groups.find(z=>z.key===g.key)?.variants.length?'Filtered quantities':'',sum('held')?sum('held')+' held':'',sum('damaged')?sum('damaged')+' quarantined':'',sum('transit')?sum('transit')+' in transit':'',sum('labels')?sum('labels')+' pending labels':''].filter(Boolean).join(' · '),on,expanded:String(on),action:on?'Hide variants':'View variants',open:()=>self.setState({v26Open:on?null:g.key,v28Closed:on?g.key:null}),variants:g.variants.map(r=>({code:r.code,variant:[r.colour,r.size].filter(Boolean).join(' · ')||'One size',qty:r.qty+' available',price:'Rs '+n(r.price),meta:[r.held?'Held '+r.held:'',r.damaged?'Quarantine '+r.damaged:'',r.transit?'Transit '+r.transit:'',r.labels?'Labels '+r.labels:'',r.offer].filter(Boolean).join(' · '),can:owner&&!sfMeta(g.key).archived,receive:()=>op('Receive invoice',r.code),label:()=>v26LabelLink(r.code),count:()=>op('Stock count',r.code),reserve:()=>op('Reservations',r.code)}))};});
-    var v28Health=[['all','All variants'],['low','Last unit'],['out','Sold out'],['labels','Pending labels'],['held','Reserved'],['damaged','Quarantine'],['transit','In transit'],['offer','Clearance']].map(x=>button(x[1]+' · '+scoped.filter(checks[x[0]]).length,()=>self.setState({v28Health:x[0],v26Open:null,v28Closed:null}),health===x[0]));
-    var v28Count=found.reduce((n,g)=>n+g.variants.length,0),v28Pairs=found.reduce((n,g)=>n+(g.unit==='pairs'?g.variants.reduce((a,r)=>a+r.qty,0):0),0),v28Pieces=found.reduce((n,g)=>n+(g.unit==='pieces'?g.variants.reduce((a,r)=>a+r.qty,0):0),0);
-    var v26Stats=[{t:'Available shoe pairs',n:cc.rows.filter(r=>r.unit==='pairs').reduce((n,r)=>n+r.qty,0)},{t:'Available bag pieces',n:cc.rows.filter(r=>r.cat==='bags').reduce((n,r)=>n+r.qty,0)},{t:'Shoe care pieces',n:cc.rows.filter(r=>r.cat==='acc').reduce((n,r)=>n+r.qty,0)},{t:'Pending stickers',n:cc.rows.reduce((n,r)=>n+r.labels,0)}];
-    var v26Actions=owner?[button('Receive stock',()=>op('Receive invoice'),true),button('Purchases',()=>m4Purchases('owner',refresh)),button('Barcode & labels',()=>m5Hub(refresh,()=>focusEntry(()=>self.nav('additem'),op,refresh,onProductSaved))),button('Offers & wholesale',()=>m8Hub('owner',refresh)),button('Smart replenishment',()=>m9Hub('owner',refresh)),button('Inventory analytics',()=>m10Hub('owner',refresh)),button('Footwear & bags',()=>m11Hub('owner',refresh)),button('Inventory assistant',()=>m12Hub('owner',refresh)),button('Pending labels',()=>v26LabelLink(null,oi3State().batches.find(b=>oi3Pending(b)>0)?.id)),button('Supplier balances',()=>op('Supplier payable')),button('Branches & transfers',()=>op('Transfers')),button('Reservations',()=>op('Reservations')),button('Damaged stock',()=>op('Quarantine'))]:[];if(owner)v26Actions.push(button('Stock count',()=>op('Stock count')),button('Stocktake',()=>m6Hub('owner',refresh)),button('Supplier returns',()=>op('Supplier returns'))); var v30Primary=v26Actions.filter(a=>['Receive stock','Purchases','Pending labels','Barcode & labels'].includes(a.t)),v30More=v26Actions.filter(a=>!['Receive stock','Purchases','Pending labels','Barcode & labels'].includes(a.t));if(owner)v30More.push(button('Stock history',()=>scHistoryUI()));if(owner)v30More.push(button('Manage categories',()=>sfCollections(()=>{let cat=sfCurrentCategory(self.state.sfCategory);self.setState({sfCategory:cat,sfLimit:24,v26Rev:(self.state.v26Rev||0)+1});setTimeout(()=>{let el=document.querySelector('[aria-label="Filter by category"]');if(el)el.value=cat;},100);})));
+export default function Inventory({
+  role = 'owner',
+  w = 1048,
+  h = 736,
+  preview = false,
+  authUser,
+}: InventoryProps) {
+  const W = Number(w) || 1048;
+  const H = Number(h) || 736;
+  const wide = W >= 920;
+  const padX = wide ? 28 : 16;
 
-    var cell = function (v, ring) { return { n: v, bg: v === 0 ? '#FDF0EF' : (v === 1 ? '#FFF3C4' : '#F6F0E7'), fg: v === 0 ? '#B42318' : (v === 1 ? '#6B4E00' : '#162660'), ring: ring ? 'inset 0 0 0 2px #C8BCAA' : 'none' }; };
-    var TABS, filt, rows, cols, head, eyebrow, chipsSrc, ins, legend, tableLabel;
-    if (fwk) {
-      TABS = [['all', 'All', function () { return true; }], ['gap', 'Missing sizes', function (it) { return fwGaps(it).length > 0; }], ['low', 'Last pair', function (it) { return fwLow(it) && !fwGaps(it).length; }], ['idle', 'Not selling', function (it) { return it.sold === 0; }], ['out', 'Sold out', function (it) { return fwTotal(it) === 0; }]];
-      chipsSrc = v26On?FWCATS.filter(c=>c[0]!=='acc').map(c=>c[0]==='women'?['women','Ladies']:c):FWCATS;
-      var pairs = D.reduce(function (a, it) { return a + (fwMode()&&!it.st?0:fwTotal(it)); }, 0), gapItems = D.filter(function (it) { return fwGaps(it).length; }), gapCount = D.reduce(function (a, it) { return a + fwGaps(it).length; }, 0), idle = D.filter(function (it) { return it.sold === 0; });
-      eyebrow = (fwMode()?SET.shop.name:'Stride Footwear')+' · Main branch · ' + D.length + ' footwear articles · ' + n(pairs) + ' pairs';
-      ins = gapItems.length ? { bg: '#FDF0EF', fg: '#B42318', d: ICONS.warn, title: gapItems.length + ' articles have size gaps', sub: gapCount + ' size and colour gaps in configured runs. Review before reordering.', cta: 'Reorder list' } : { bg: '#E8F6EE', fg: '#14532D', d: ICONS.checkCircle, title: 'Every article has its core sizes', sub: 'No gaps in the middle of a size run.', cta: 'Reorder list' };
-      cols = wide ? 'minmax(0,1.5fr) 82px minmax(0,2.2fr) 72px 84px 92px' : 'minmax(0,1.4fr) 70px minmax(0,2fr) 64px 76px 84px';
-      head = [['Article', 'left'], ['Colours', 'left'], ['Pairs by size', 'left'], ['Pairs', 'right'], ['Sold', 'right'], ['Price', 'right']];
-      tableLabel = 'Articles'; legend = 'Each box is one size: red is sold out, yellow is the last pair. Outlined boxes are the core sizes that sell most. Colours are added up here; open an article to see each colour. Sold is sample pairs sold in the last 30 days.';
-    } else {
-      TABS = [['all', 'All', function () { return true; }], ['soon', 'Expiring in 60 days', function (it) { return phSoon(it).length > 0; }], ['expired', 'Expired', function (it) { return phExpired(it).length > 0; }], ['low', 'Running low', function (it) { var t = phTotal(it); return t > 0 && t <= 10; }], ['out', 'Out of stock', function (it) { return phTotal(it) === 0; }]];
-      chipsSrc = PHCATS;
-      var packs = D.reduce(function (a, it) { return a + phTotal(it); }, 0), ex = D.reduce(function (a, it) { return a.concat(phExpired(it)); }, []), so = D.reduce(function (a, it) { return a.concat(phSoon(it)); }, []);
-      eyebrow = 'Shifa Pharmacy · Main branch · ' + D.length + ' medicines · ' + n(packs) + ' packs';
-      ins = { bg: ex.length ? '#FDF0EF' : '#FFF3C4', fg: ex.length ? '#B42318' : '#6B4E00', d: ICONS.calendar, title: (ex.length ? ex.length + ' expired batch is blocked at the counter' : 'Nothing expired') + (so.length ? ' · ' + so.length + ' batches expire within 60 days' : ''), sub: 'Sell the near-expiry ones first, or send them back to the supplier before they expire.', cta: 'Return list' };
-      cols = wide ? 'minmax(0,1.8fr) 70px 104px minmax(0,1.3fr) 76px 104px' : 'minmax(0,1.6fr) 64px 96px minmax(0,1.2fr) 68px 92px';
-      head = [['Medicine', 'left'], ['Rack', 'left'], ['Batches', 'left'], ['Next to expire', 'left'], ['Packs', 'right'], ['Price', 'right']];
-      tableLabel = 'Medicines'; legend = 'Expired batches can’t be sold and don’t count as stock. The counter always sells the batch that expires first. Racks tell the counter where to find it.';
-    }
-    var tFn = (TABS.find(t=>t[0]===s.tab)||TABS[0])[2];
-    var list = D.filter(function (it) { return (!v26On||!!it.st) && tFn(it) && (s.cat === 'all' || it.cat === s.cat) && (!q || it.name.toLowerCase().indexOf(q) >= 0 || (it.no || '').toLowerCase().indexOf(q) >= 0 || (it.maker || '').toLowerCase().indexOf(q) >= 0 || (v26On&&cc.rows.some(r=>r.id===it.id&&[r.code,oi3State().byCode[r.code]?.alias,...scAliasFor(r.code).split(' ')].some(k=>String(k||'').toLowerCase()===q)))); });
-    var openIt = function (it) { if(v26On){focusArticle('footwear:'+it.id,owner,refresh,null);return;}self.setState({ open: it.id, sheet: 'item' }); };
-    rows = list.map(function (it) {
-      if (fwk) {
-        var tot = fwTotal(it), gaps = fwGaps(it), cs = it.st ? Object.keys(it.st) : [];
-        var run = it.st ? it.sizes.map(function (z, i) { var v = cs.reduce(function (a, c) { return a + it.st[c][i]; }, 0); var c2 = cell(v, isCore(it, z)); c2.s = z; return c2; }) : [];
-        var flag = gaps.length ? ['Missing ' + gaps.map(function (g) { return g[1]; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(', '), '#FDF0EF', '#B42318'] : (it.sold === 0 ? ['No sale in 30 days', '#F6F0E7', '#454F70'] : (fwLow(it) ? ['Last pair in some sizes', '#FFF3C4', '#6B4E00'] : null));
-        return { name: it.name, sub: it.no + ' · ' + { men: 'Men', women: 'Ladies', kids: 'Kids', acc: 'Shoe care' }[it.cat] + ' · ' + it.type, open: function () { openIt(it); }, bg: s.open === it.id ? '#EEF5FE' : '#ffffff',
-          hasArt: !!it.art, noArt: !it.art, art: it.art ? artFor({ art: it.art, colours: cs }, 0) : artFor({ art: 'tee', colours: ['Grey'] }, 0), d: ICONS.box, tint: '#F6F0E7', tfg: '#454F70',
-          hasFlag: !!flag, flag: flag ? flag[0] : '', flagBg: flag ? flag[1] : '', flagFg: flag ? flag[2] : '',
-          cells: [
-            { isSw: true, isText: false, isRun: false, isChip: false, al: 'left', sw: cs.map(function (c) { return { c: SW[c] || '#8C918E' }; }), aria: cs.join(', ') || 'One colour' },
-            it.st ? { isRun: true, isText: false, isSw: false, isChip: false, al: 'left', run: run, aria: it.sizes.map(function (z, i) { return 'size ' + z + ': ' + run[i].n; }).join(', ') } : { isText: true, isRun: false, isSw: false, isChip: false, al: 'left', t: 'One size', fs: 14, fw: 500, fg: '#5B6585', hasSub: false },
-            { isText: true, isRun: false, isSw: false, isChip: false, al: 'right', t: n(tot), fs: 16, fw: 700, fg: tot ? '#162660' : '#B42318', hasSub: false },
-            { isText: true, isRun: false, isSw: false, isChip: false, al: 'right', t: it.sold ? String(it.sold) : '0', fs: 15, fw: 600, fg: it.sold ? '#162660' : '#5B6585', hasSub: false },
-            { isText: true, isRun: false, isSw: false, isChip: false, al: 'right', t: 'Rs ' + n(it.price), fs: 15, fw: 700, fg: '#162660', hasSub: false }
-          ] };
+  // Live backend state
+  const [overview, setOverview] = useState<any>(null);
+  const [products, setProducts] = useState<any[]>([]);
+  const [allActiveProducts, setAllActiveProducts] = useState<any[]>([]);
+  const [categories, setCategories] = useState<StockCategoryItem[]>([]);
+  const [sizeSets, setSizeSets] = useState<SizeSetItem[]>([]);
+  const [activeBranchId, setActiveBranchId] = useState<string>('');
+  const [pagination, setPagination] = useState({ page: 1, limit: 24, total: 0, totalPages: 1 });
+
+  // Loading & feedback
+  const [loading, setLoading] = useState<boolean>(true);
+  const [listLoading, setListLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<any>(null);
+
+  // View & Filters
+  const [viewTab, setViewTab] = useState<ViewTab>('catalogue');
+  const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [deptFilter, setDeptFilter] = useState<string>('all'); // all | women | men | kids | bags | shoe_care
+  const [customCategoryId, setCustomCategoryId] = useState<string>('');
+  const [healthFilter, setHealthFilter] = useState<string>('all'); // all | low | out | labels | reserved | quarantined | offer
+  const [sortBy, setSortBy] = useState<string>('catalogue');
+  const [statusFilter, setStatusFilter] = useState<'active' | 'archived' | 'all'>('active');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [page, setPage] = useState(1);
+
+  // Modals (all centered via StockModalShell)
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addModalType, setAddModalType] = useState<'shoe' | 'bag' | 'shoe_care'>('shoe');
+  const [detailProductId, setDetailProductId] = useState<string | null>(null);
+  const [receiveModalOpen, setReceiveModalOpen] = useState(false);
+  const [receiveProductId, setReceiveProductId] = useState<string | null>(null);
+  const [receivePO, setReceivePO] = useState<any | null>(null);
+  const [purchasesModalOpen, setPurchasesModalOpen] = useState(false);
+  const [labelsModalOpen, setLabelsModalOpen] = useState(false);
+  const [labelsInitialTab, setLabelsInitialTab] = useState<'pending' | 'barcodes' | 'new_batch'>('pending');
+  const [labelsProductId, setLabelsProductId] = useState<string | null>(null);
+  const [opsModalOpen, setOpsModalOpen] = useState(false);
+  const [opsInitialTab, setOpsInitialTab] = useState<
+    'adjust' | 'quarantine' | 'reservations' | 'count' | 'transfer' | 'history'
+  >('adjust');
+  const [opsVariantId, setOpsVariantId] = useState<string | null>(null);
+  const [categoriesModalOpen, setCategoriesModalOpen] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  // Debounce search input
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedQuery(query.trim());
+      setPage(1);
+    }, 240);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  // Derived business categories & permissions
+  const businessCategorySlugs = useMemo<string[]>(() => {
+    const fromOverview = overview?.business?.categorySlugs;
+    if (Array.isArray(fromOverview) && fromOverview.length > 0) return fromOverview;
+    const fromAuth = authUser?.business?.categorySlugs;
+    if (Array.isArray(fromAuth) && fromAuth.length > 0) return fromAuth;
+    return ['footwear'];
+  }, [overview, authUser]);
+
+  const hasFootwear = businessCategorySlugs.includes('footwear');
+  const hasBags = businessCategorySlugs.includes('bags');
+
+  const canWrite = useMemo(() => {
+    if (overview && typeof overview.canWrite === 'boolean') return overview.canWrite;
+    const authRole = String(authUser?.role || role || 'owner').toLowerCase();
+    return ['owner', 'manager', 'stock_keeper', 'admin'].includes(authRole);
+  }, [overview, authUser, role]);
+
+  const currency = overview?.business?.currency || authUser?.business?.currency || 'PKR';
+  const branches: Array<{ id: string; name: string; isMain?: boolean }> = overview?.branches || [];
+
+  // Load overview, categories, size sets, and an active products pool for modals
+  const loadBootstrap = useCallback(
+    async (branchOverride?: string) => {
+      const targetBranch = branchOverride ?? activeBranchId;
+      const [ovRes, catRes, szRes, poolRes] = await Promise.all([
+        stockApi.getOverview(targetBranch || undefined),
+        stockApi.listCategories({ includeArchived: 'false' }),
+        stockApi.listSizeSets(),
+        stockApi.listProducts({ status: 'active', limit: 100, page: 1 }, targetBranch || undefined),
+      ]);
+
+      if (!ovRes.ok) {
+        setError(ovRes.error?.message || 'Could not load stock data. Please ensure you are signed in.');
+        setLoading(false);
+        return false;
       }
-      var tot2 = phTotal(it), nb = phNearest(it), ex2 = phExpired(it), dl = nb ? daysLeft(nb[1]) : null;
-      var chip = !nb ? { t: 'No stock', bg: '#F6F0E7', fg: '#454F70', sub: '' } : (dl < 0 ? { t: 'Expired', bg: '#FDF0EF', fg: '#B42318', sub: ymText(nb[1]) + ' · blocked' } : (dl <= 60 ? { t: dl + ' days left', bg: '#FFF3C4', fg: '#6B4E00', sub: ymText(nb[1]) } : { t: ymText(nb[1]), bg: '#E8F6EE', fg: '#14532D', sub: Math.round(dl / 30) + ' months left' }));
-      var flag2 = ex2.length ? ['Expired batch blocked', '#FDF0EF', '#B42318'] : (tot2 === 0 ? ['Out of stock', '#FDF0EF', '#B42318'] : (tot2 <= 10 ? ['Running low', '#FFF3C4', '#6B4E00'] : null));
-      return { name: it.name, sub: it.maker, open: function () { openIt(it); }, bg: s.open === it.id ? '#EEF5FE' : '#ffffff', hasArt: false, noArt: true, art: artFor({ art: 'tee', colours: ['Grey'] }, 0), d: it.cat === 'devices' ? ICONS.box : ICONS.pill, tint: it.rack === 'Fridge' ? '#EAF2FD' : '#E8F6EE', tfg: it.rack === 'Fridge' ? '#24398A' : '#14532D',
-        hasFlag: !!flag2, flag: flag2 ? flag2[0] : '', flagBg: flag2 ? flag2[1] : '', flagFg: flag2 ? flag2[2] : '',
-        cells: [
-          { isText: true, isRun: false, isSw: false, isChip: false, al: 'left', t: it.rack, fs: 14, fw: 700, fg: '#162660', hasSub: false },
-          { isText: true, isRun: false, isSw: false, isChip: false, al: 'left', t: it.b.length + (it.b.length === 1 ? ' batch' : ' batches'), fs: 14, fw: 500, fg: '#162660', hasSub: false },
-          { isChip: true, isText: false, isRun: false, isSw: false, al: 'left', t: chip.t, bg: chip.bg, fg: chip.fg, sub: chip.sub },
-          { isText: true, isRun: false, isSw: false, isChip: false, al: 'right', t: n(tot2), fs: 16, fw: 700, fg: tot2 ? '#162660' : '#B42318', hasSub: false },
-          { isText: true, isRun: false, isSw: false, isChip: false, al: 'right', t: 'Rs ' + n(it.price), fs: 15, fw: 700, fg: '#162660', hasSub: true, sub: 'per pack', subFg: '#5B6585' }
-        ] };
+
+      setError(null);
+      setOverview(ovRes.data);
+      if (!targetBranch && ovRes.data?.branch?.id) {
+        setActiveBranchId(ovRes.data.branch.id);
+      }
+      if (catRes.ok && catRes.data?.items) {
+        setCategories(catRes.data.items);
+      }
+      if (szRes.ok && szRes.data?.items) {
+        setSizeSets(szRes.data.items);
+      }
+      if (poolRes.ok && poolRes.data?.items) {
+        setAllActiveProducts(poolRes.data.items);
+      }
+      setLoading(false);
+      return true;
+    },
+    [activeBranchId]
+  );
+
+  // Load filtered product catalogue / matrix / archived list
+  const loadProducts = useCallback(
+    async (branchOverride?: string) => {
+      setListLoading(true);
+      const targetBranch = branchOverride ?? activeBranchId;
+      const effectiveStatus = viewTab === 'archived' ? 'archived' : statusFilter;
+
+      let productType = 'all';
+      let department = 'all';
+      if (deptFilter === 'bags') {
+        productType = 'bag';
+      } else if (deptFilter === 'shoe_care') {
+        productType = 'shoe_care';
+      } else if (['women', 'men', 'kids'].includes(deptFilter)) {
+        productType = 'shoe';
+        department = deptFilter;
+      }
+
+      const res = await stockApi.listProducts(
+        {
+          status: effectiveStatus,
+          productType,
+          department,
+          categoryId: customCategoryId || undefined,
+          health: healthFilter !== 'all' ? healthFilter : undefined,
+          sort: sortBy,
+          q: debouncedQuery || undefined,
+          page: viewTab === 'matrix' ? 1 : page,
+          limit: viewTab === 'matrix' ? 100 : 24,
+        },
+        targetBranch || undefined
+      );
+
+      setListLoading(false);
+      if (!res.ok) {
+        setError(res.error?.message || 'Could not load stock articles.');
+        return;
+      }
+
+      setError(null);
+      setProducts(res.data?.items || []);
+      if (res.data?.pagination) {
+        setPagination(res.data.pagination);
+      }
+    },
+    [activeBranchId, viewTab, statusFilter, deptFilter, customCategoryId, healthFilter, sortBy, debouncedQuery, page]
+  );
+
+  // Initial load
+  useEffect(() => {
+    loadBootstrap();
+  }, [loadBootstrap]);
+
+  // Reload products whenever filters, tab, branch, or page change
+  useEffect(() => {
+    loadProducts();
+  }, [loadProducts]);
+
+  const refreshAll = useCallback(
+    async (msg?: string) => {
+      await Promise.all([loadBootstrap(), loadProducts()]);
+      if (msg) showToast(msg);
+    },
+    [loadBootstrap, loadProducts, showToast]
+  );
+
+  const handleBranchChange = async (newBranchId: string) => {
+    setActiveBranchId(newBranchId);
+    setPage(1);
+    await Promise.all([loadBootstrap(newBranchId), loadProducts(newBranchId)]);
+    const br = branches.find((b) => b.id === newBranchId);
+    if (br) showToast(`Switched branch to ${br.name}`);
+  };
+
+  const resetFilters = () => {
+    setQuery('');
+    setDebouncedQuery('');
+    setDeptFilter('all');
+    setCustomCategoryId('');
+    setHealthFilter('all');
+    setSortBy('catalogue');
+    setStatusFilter(viewTab === 'archived' ? 'archived' : 'active');
+    setPage(1);
+  };
+
+  const hasActiveFilters = Boolean(
+    debouncedQuery ||
+      deptFilter !== 'all' ||
+      customCategoryId ||
+      healthFilter !== 'all' ||
+      sortBy !== 'catalogue' ||
+      (viewTab !== 'archived' && statusFilter !== 'active')
+  );
+
+  // Quick-add actions driven dynamically by business categories
+  const quickAddActions = useMemo(() => {
+    const actions: Array<{ icon: string; label: string; type: 'shoe' | 'bag' | 'shoe_care' }> = [];
+    if (hasFootwear) {
+      actions.push({ icon: '+', label: 'Add shoes', type: 'shoe' });
+    }
+    if (hasBags) {
+      actions.push({ icon: '+', label: 'Add bag', type: 'bag' });
+    }
+    if (hasFootwear) {
+      actions.push({ icon: '+', label: 'Add shoe care', type: 'shoe_care' });
+    }
+    if (actions.length === 0) {
+      actions.push({ icon: '+', label: 'Add shoes', type: 'shoe' });
+      actions.push({ icon: '+', label: 'Add bag', type: 'bag' });
+    }
+    return actions;
+  }, [hasFootwear, hasBags]);
+
+  const defaultAddType: 'shoe' | 'bag' | 'shoe_care' = hasFootwear ? 'shoe' : 'bag';
+
+  // Category filter pills driven by business categories
+  const categoryPills = useMemo(() => {
+    const pills: Array<{ key: string; label: string }> = [{ key: 'all', label: 'All' }];
+    if (hasFootwear) {
+      pills.push({ key: 'women', label: 'Ladies' });
+      pills.push({ key: 'men', label: 'Men' });
+      pills.push({ key: 'kids', label: 'Kids' });
+    }
+    if (hasBags) {
+      pills.push({ key: 'bags', label: 'Bags' });
+    }
+    if (hasFootwear) {
+      pills.push({ key: 'shoe_care', label: 'Shoe care' });
+    }
+    return pills;
+  }, [hasFootwear, hasBags]);
+
+  // Overview stats cards (real DB numbers)
+  const statCards = useMemo(() => {
+    const st = overview?.stats || {};
+    const cards: Array<{ label: string; value: number }> = [];
+    if (hasFootwear) {
+      cards.push({ label: 'Available shoe pairs', value: Number(st.availableShoePairs || 0) });
+    }
+    if (hasBags) {
+      cards.push({ label: 'Available bag pieces', value: Number(st.availableBagPieces || 0) });
+    }
+    if (hasFootwear) {
+      cards.push({ label: 'Shoe care pieces', value: Number(st.availableShoeCarePieces || 0) });
+    }
+    cards.push({ label: 'Pending labels', value: Number(st.pendingLabelsCount || 0) });
+    return cards;
+  }, [overview, hasFootwear, hasBags]);
+
+  const healthPills = [
+    { key: 'all', label: 'All stock' },
+    { key: 'low', label: 'Low stock' },
+    { key: 'out', label: 'Sold out' },
+    { key: 'labels', label: 'Pending labels' },
+    { key: 'reserved', label: 'Reserved' },
+    { key: 'quarantined', label: 'Quarantine' },
+    { key: 'offer', label: 'On offer' },
+  ];
+
+  // Category hierarchy display label helper
+  const categoryOptions = useMemo(() => {
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    return categories.map((c) => {
+      const parent = c.parentId ? byId.get(c.parentId) : null;
+      return {
+        id: c.id,
+        label: parent ? `${parent.name} › ${c.name}` : c.name,
+      };
     });
-    // sheets
-    var cur = s.open ? D.filter(function (x) { return x.id === s.open; })[0] : null;
-    var sh = { title: '', sub: '', hasThumb: false, hasArt: false, noArt: true, art: artFor({ art: 'tee', colours: ['Grey'] }, 0), d: ICONS.box, tint: '#F6F0E7', tfg: '#454F70', actions: [], hasHint: false, hint: '', hintFg: '#5B6585' };
-    var act = function (label, d, go, primary, off, flex) { return { label: label, d: d, go: go, off: !!off, flex: flex || 1, cls: primary ? 'bk' : 'bs', bd: primary ? '0' : '1px solid #D9CFC0', bg: primary ? '#162660' : '#ffffff', fg: primary ? '#ffffff' : '#162660' }; };
-    var fw = { stats: [], hasGap: false, gap: '', colours: [], sold: [], best: '', soldAria: '' }, ed = { cols: [], add: [], sizes: [], szIn: '', szCls: '', szOff: true, note: '', onSzIn: null, addSize: null }, aj = { colours: [], sizes: [], reasons: [] }, ph = { stats: [], head: [], batches: [], note: '' }, rv = { colours: [], curves: [], sizes: [] }, rp = { fields: [] }, il = { intro: '', rows: [], note: '' };
-    if (cur && fwk && cur.st) {
-      var cs2 = Object.keys(cur.st), gaps2 = fwGaps(cur);
-      sh = Object.assign(sh, { title: cur.name, sub: cur.no + ' · ' + cur.type + ' · Rs ' + n(cur.price), hasThumb: true, hasArt: !!cur.art, noArt: !cur.art, art: artFor({ art: cur.art, colours: cs2 }, 0) });
-      fw.salesTitle=v26On?'Sample sales by size (30 days)':'Sold in 30 days, by size';fw.stats = [['In stock', n(fwTotal(cur)) + ' pairs'], [v26On?'Sample 30-day sales':'Sold in 30 days', pr(cur.sold)], ['Colours', cs2.length]].map(function (k) { return { k: k[0], v: k[1] }; });
-      fw.hasGap = gaps2.length > 0; fw.gap = gaps2.map(function (g) { return g[0] + ' ' + g[1]; }).join(', ') + (gaps2.length === 1 ? ' is' : ' are') + ' sold out in the middle of the run. These sizes sell most.';
-      var sb = spread(cur, cur.sold), mx = Math.max.apply(null, sb.concat([1])), bestIdx = sb.map(function (v, i) { return i; }).sort(function (a, b) { return sb[b] - sb[a]; }).slice(0, 2).filter(function (i) { return sb[i] > 0; });
-      fw.sold = cur.sizes.map(function (z, i) { return { s: z, n: sb[i], h: Math.max(3, Math.round(sb[i] / mx * 34)), c: bestIdx.indexOf(i) >= 0 ? '#2E46A0' : '#C8BCAA' }; });
-      fw.best = bestIdx.length ? 'Best sellers: ' + bestIdx.map(function (i) { return cur.sizes[i]; }).join(' and ') : 'No sales in 30 days';
-      fw.soldAria = cur.sizes.map(function (z, i) { return 'size ' + z + ' sold ' + sb[i]; }).join(', ');
-      fw.colours = cs2.map(function (c) { var r = cur.st[c], none = !sum(r); return { name: c, sw: SW[c] || '#8C918E', total: none ? 'No pairs yet' : pr(sum(r)), run: cur.sizes.map(function (z, i) { var c3 = cell(r[i], isCore(cur, z)); if (none) { c3.bg = '#F8F2E9'; c3.fg = '#5B6585'; } c3.s = z; return c3; }), aria: c + ': ' + cur.sizes.map(function (z, i) { return 'size ' + z + ' ' + r[i]; }).join(', ') }; });
-    }
-    if (cur && !fwk) {
-      var nb3 = cur.b.filter(function (b) { return b[2] > 0 && daysLeft(b[1]) >= 0; }).sort(function (a, b) { return a[1] < b[1] ? -1 : 1; })[0];
-      sh = Object.assign(sh, { title: cur.name, sub: cur.maker + ' · Rack ' + cur.rack + ' · Rs ' + n(cur.price) + ' a pack', hasThumb: true, hasArt: false, noArt: true, d: ICONS.pill, tint: '#E8F6EE', tfg: '#14532D' });
-      ph.stats = [['Sellable', n(phTotal(cur)) + ' packs'], ['Batches', cur.b.length], ['Next to sell', nb3 ? ymText(nb3[1]) : '—']].map(function (k) { return { k: k[0], v: k[1] }; });
-      ph.head = ['Batch', 'Expiry', 'Packs', ''].map(function (t) { return { t: t }; });
-      var sorted = cur.b.slice().sort(function (a, b) { return a[1] < b[1] ? -1 : 1; });
-      ph.batches = sorted.map(function (b) { var d = daysLeft(b[1]); var st = b[2] === 0 ? ['Used up', '#F6F0E7', '#454F70'] : (d < 0 ? ['Expired · blocked', '#FDF0EF', '#B42318'] : (d <= 60 ? [d + ' days left', '#FFF3C4', '#6B4E00'] : ['OK', '#E8F6EE', '#14532D'])); return { no: b[0], exp: ymText(b[1]), packs: b[2], state: st[0], cBg: st[1], cFg: st[2], bg: d < 0 && b[2] ? '#FDF0EF' : '#ffffff' }; });
-      var sellFirst = sorted.filter(function (b) { return b[2] > 0 && daysLeft(b[1]) >= 0; })[0];
-      ph.note = sellFirst ? 'The counter sells ' + sellFirst[0] + ' first because it expires first. ' + (phExpired(cur).length ? 'The expired batch can’t be sold; return it to the supplier.' : '') : 'Nothing to sell. Add a batch when it arrives.';
-    }
-    if (s.sheet === 'item' && cur && viewOnly) {
-      sh.actions = [act(fwk ? 'Print a label' : 'Shelf label', ICONS.barcode, function () { self.toast(fwk ? 'Label request for '+cur.name+' · no physical print sent' : 'Shelf label for rack ' + cur.rack + ' sent to the printer'); }, true, false, 1)];
-    } else if (s.sheet === 'item' && cur) {
-      sh.actions = fwk ? [act('Add stock', ICONS.plus, function () { self.setState({ sheet: 'receive', rc: Object.keys(cur.st || {})[0] || null, rq: {}, oi2By:{}, oi2Purchase:{supplier:'',invoice:'',cost:'',paid:'0',tagged:false,way:'cash'},oi2Receipt:null,oi2Review:false }); }, true, false, 1.2), act('Change stock', ICONS.edit, function () { var c0 = Object.keys(cur.st)[0]; self.setState({ sheet: 'adjust', aj: { c: c0, z: null, r: null } }); }), act('Print labels', ICONS.barcode, function () { if(v26On&&owner){v27ArticleLabels(cur);}else{self.toast('Label printing requires an authorized owner in the connected Stock workspace');} })]
-        : [act('Add a batch', ICONS.plus, function () { self.setState({ sheet: 'receive', rb: { no: '', exp: '', packs: '', cost: '' } }); }, true, false, 1.2), act(phExpired(cur).length ? 'Return expired' : 'Shelf label', phExpired(cur).length ? ICONS.refresh : ICONS.barcode, function () { self.toast(phExpired(cur).length ? 'Added to the return list for the supplier' : 'Shelf label for rack ' + cur.rack + ' saved as a PDF'); })];
-    }
-    if (s.sheet === 'receive' && cur && fwk && cur.st) {
-      var cs4=Object.keys(cur.st),rc=s.rc||cs4[0],sizes=cur.sizes,by=s.oi2By||{},rq=by[rc]||{},pur=s.oi2Purchase;
-      var edit=function(m){var all=Object.assign({},self.state.oi2By);all[rc]=m;self.setState({oi2By:all,rq:m});};
-      var editP=function(k,v){var m=Object.assign({},self.state.oi2Purchase);m[k]=v;self.setState({oi2Purchase:m});};
-      sh.title='Add stock · '+cur.name;sh.sub=cur.no+' · pairs that came in';
-      rv.colours=cs4.map(function(c){var p2=pick(rc===c),cnt=sum(Object.values(by[c]||{}));return {name:c+(cnt?' · '+cnt:''),sw:SW[c]||'#8C918E',on:p2.on,border:p2.border,bg:p2.bg,pick:function(){self.setState({rc:c,rq:self.state.oi2By[c]||{}});}};});
-      rv.curves=[12,24].map(function(tt){return [tt,spread(cur,tt)];}).map(function(cv){return {label:'Fill '+cv[0]+' pairs · suggested mix',sub:sizes.map(function(z,i){return z+'×'+cv[1][i];}).join('  '),pick:function(){var m={};cv[1].forEach(function(v,i){if(v)m[i]=v;});edit(m);}};});
-      rv.sizes=sizes.map(function(z,i){return {s:z,now:cur.st[rc][i],v:rq[i]?String(rq[i]):'',aria:rc+' size '+z+', pairs in',onV:function(e){var v=e.target.value;if(!/^\d{0,3}$/.test(v))return;var m=Object.assign({},self.state.oi2By[rc]||{});if(+v)m[i]=+v;else delete m[i];edit(m);}};});
-      var lines=[];cs4.forEach(function(c){sizes.forEach(function(z,i){var q=(by[c]||{})[i]||0;if(q)lines.push({colour:c,size:z,index:i,quantity:q,code:oi2Variant(cur.id,c,z),before:cur.st[c][i],after:cur.st[c][i]+q});});});
-      var tot4=sum(lines.map(function(l){return l.quantity;})),cost=owner?oi2Minor(pur.cost):null,paid=owner?oi2Minor(pur.paid):null,total=cost===null?null:cost*tot4;
-      var journal=__G.__orbaOi2Receipts||(__G.__orbaOi2Receipts=[]),ref=pur.supplier.trim().toLowerCase()+'|'+pur.invoice.trim().toLowerCase(),dupe=journal.some(function(r){return r.ref===ref;})||v21State().purchases.some(r=>r.ref===ref);
-      var cashError=fwMode()&&owner&&paid>0&&(pur.way||'cash')==='cash'?fwCashError(paid):'';var valid=(!fwMode()||owner)&&!cashError&&tot4>0&&!!pur.supplier.trim()&&!!pur.invoice.trim()&&!dupe&&(!owner||(cost!==null&&paid!==null&&paid<=total));
-      rv.cashOn=(pur.way||'cash')==='cash';rv.bankOn=!rv.cashOn;rv.cashBg=rv.cashOn?'#D0E6FD':'white';rv.bankBg=rv.bankOn?'#D0E6FD':'white';rv.cashPick=()=>editP('way','cash');rv.bankPick=()=>editP('way','bank');rv.supplier=pur.supplier;rv.invoice=pur.invoice;rv.cost=pur.cost;rv.paid=pur.paid;rv.tagged=pur.tagged;rv.onSupplier=function(e){editP('supplier',e.target.value.slice(0,80));};rv.onInvoice=function(e){editP('invoice',e.target.value.slice(0,60));};rv.onCost=function(e){editP('cost',e.target.value.slice(0,10));};rv.onPaid=function(e){editP('paid',e.target.value.slice(0,10));};rv.onTagged=function(e){editP('tagged',!!e.target.checked);};
-      rv.money=total===null||paid===null?'Enter valid cost and payment': 'Total '+oi2Money(total)+' · payable '+oi2Money(total-paid);
-      rv.validation=fwMode()&&!owner?'Owner must post the costed receipt.':cashError?cashError:dupe?'Supplier invoice already received in this preview.':!tot4?'Enter received quantities.':!pur.supplier.trim()||!pur.invoice.trim()?'Supplier and invoice required.':owner&&(cost===null||paid===null||paid>total)?'Enter valid amounts; paid cannot exceed total.':'Ready to receive · '+(pur.tagged?0:tot4)+' labels pending';
-      sh.hasHint=true;sh.hint=tot4?pr(tot4)+' across all colours · '+(pur.tagged?0:tot4)+' labels pending':'Enter actual pairs by colour and size';sh.hintFg=valid?'#14532D':'#5B6585';
-      sh.actions=[act('Back',ICONS.left,function(){self.setState({sheet:'item'});}),act(tot4?'Add '+pr(tot4):'Add pairs',ICONS.check,function(){if(!valid||self.state.sheet!=='receive'||journal.some(function(r){return r.ref===ref;})||v21State().purchases.some(r=>r.ref===ref))return;if(fwMode()){try{if(!owner)throw Error('Owner must post costed purchase');var before=oi5Feet().find(a=>a.id===cur.id);var rows=lines.map(l=>{var code=oi3Foot(before,l.colour,l.size).code;var current=v21Stock(code);return {...l,code,before:current,after:current+l.quantity,cost};});var rec=v21Purchase(pur.supplier,pur.invoice,rows,paid,pur.way||'cash',pur.tagged,'owner');var display={...rec,article:cur.id,quantity:tot4,labels:pur.tagged?0:tot4,lines:rows};self.setState({data:oi5Feet(),sheet:'item',rq:{},oi2By:{},oi2Receipt:display,oi2Review:false});self.toast(tot4+' pairs received · '+rec.id+' · training');}catch(e){self.toast(e.message);}return;}var data=self.state.data.map(function(x){if(x.id!==cur.id)return x;var st=Object.assign({},x.st);cs4.forEach(function(c){st[c]=x.st[c].map(function(v,i){return v+((by[c]||{})[i]||0);});});return Object.assign({},x,{st:st});});var receipt={id:'OI2-'+(journal.length+1),article:cur.id,ref:ref,supplier:pur.supplier.trim(),invoice:pur.invoice.trim(),lines:lines,quantity:tot4,cost:cost,total:total,paid:paid,payable:total===null?null:total-paid,labels:pur.tagged?0:tot4};receipt.lines=receipt.lines.map(function(l){var x=oi3Foot(cur,l.colour,l.size);return Object.assign({},l,{legacyCode:l.code,code:x.code});});receipt.labelBatch=oi3Batch(receipt.id+' · '+cur.name,receipt.labels?receipt.lines.map(function(l){return {code:l.code,q:l.quantity};}):[]);journal.push(receipt);self.setState({data:data,sheet:'item',rq:{},oi2By:{},oi2Receipt:receipt,oi2Review:false});self.toast(tot4+' pairs received · '+receipt.id+' · local preview');},true,!valid,1.6)];
-    }
-    if (s.sheet === 'receive' && cur && !fwk) {
-      var rb = s.rb, expD = rb.exp ? daysLeft(rb.exp) : null, dupB = rb.no && cur.b.some(function (b) { return b[0] === rb.no.trim().toUpperCase(); });
-      sh.title = 'Add a batch · ' + cur.name; sh.sub = cur.maker;
-      var setB = function (k, v) { var m = Object.assign({}, self.state.rb); m[k] = v; self.setState({ rb: m }); };
-      rp.fields = [['inv-bn', 'Batch number', rb.no, 'no', 'text', 'text', 'As printed on the box', 'mono', false], ['inv-be', 'Expiry', rb.exp, 'exp', 'month', 'text', '', '', false], ['inv-bp', 'Packs', rb.packs, 'packs', 'text', 'numeric', '0', 'num', false]].concat(owner ? [['inv-bc', 'Cost per pack', rb.cost, 'cost', 'text', 'numeric', '0', 'num', true]] : []).map(function (f) {
-        var msg = '', bad = false;
-        if (f[3] === 'no' && dupB) { msg = 'This batch is already in stock. Add packs to it with Count.'; bad = true; }
-        if (f[3] === 'exp' && expD !== null) { if (expD < 0) { msg = 'Already expired. It can’t be added for sale.'; bad = true; } else if (expD <= 60) { msg = 'Expires in ' + expD + ' days. Sell it first.'; } }
-        return { id: f[0], label: f[1], v: f[2], type: f[4], mode: f[5], ph: f[6], num: f[7], rs: f[8], cls: bad ? 'err' : '', hasMsg: !!msg, msg: msg, msgFg: bad ? '#B42318' : '#6B4E00', onV: function (e) { var v = e.target.value; if (f[3] === 'no') v = v.toUpperCase().slice(0, 16); if (f[3] === 'packs' || f[3] === 'cost') v = digits(v, 6); setB(f[3], v); } };
-      });
-      var okB = rb.no.trim() && rb.exp && expD >= 0 && toInt(rb.packs) > 0 && !dupB;
-      sh.hasHint = true; sh.hint = okB ? toInt(rb.packs) + ' packs of ' + rb.no + ' · expires ' + ymText(rb.exp) : 'Batch number, expiry and packs are needed'; sh.hintFg = okB ? '#14532D' : '#5B6585';
-      sh.actions = [act('Back', ICONS.left, function () { self.setState({ sheet: 'item' }); }), act('Add batch', ICONS.check, function () { if (!okB) return; var data = self.state.data.map(function (x) { return x.id !== cur.id ? x : Object.assign({}, x, { b: x.b.concat([[rb.no.trim(), rb.exp, toInt(rb.packs)]]) }); }); self.setState({ data: data, sheet: 'item' }); self.toast(rb.no + ' added · ' + toInt(rb.packs) + ' packs, sold after older batches'); }, true, !okB, 1.6)];
-    }
-    if (s.sheet === 'editsc' && cur && fwk && cur.st && s.ed) {
-      var E = s.ed, pairsOf = function (c) { return cur.st[c] ? sum(cur.st[c]) : 0; }, sizePairs = function (z) { var i = cur.sizes.indexOf(z); return i < 0 ? 0 : Object.keys(cur.st).reduce(function (a, c) { return a + cur.st[c][i]; }, 0); };
-      var setE = function (patch) { self.setState({ ed: Object.assign({}, self.state.ed, patch) }); };
-      sh.title = 'Edit sizes and colours'; sh.sub = cur.name + ' · ' + cur.no;
-      ed.cols = E.cols.map(function (c) { var p3 = pairsOf(c), isNew = !cur.st[c]; return { name: c, sw: SW[c] || '#8C918E', sub: isNew ? 'New · starts at 0 pairs' : (p3 ? p3 + ' pairs in stock' : 'No pairs left'), subFg: isNew ? '#14532D' : '#5B6585', off: p3 > 0 || E.cols.length <= 1, fg: p3 > 0 ? '#C8BCAA' : '#B42318', aria: p3 > 0 ? c + ' has ' + p3 + ' pairs, sell or move them first' : 'Remove ' + c, remove: function () { setE({ cols: E.cols.filter(function (x) { return x !== c; }) }); } }; });
-      ed.add = SHOE_COLS.filter(function (c) { return E.cols.indexOf(c) < 0; }).slice(0, 10).map(function (c) { return { name: c, sw: SW[c], aria: 'Add ' + c, pick: function () { setE({ cols: E.cols.concat([c]) }); } }; });
-      ed.sizes = E.sizes.map(function (z) { var p4 = sizePairs(z), isNew = cur.sizes.indexOf(z) < 0; return { s: z, off: p4 > 0 || E.sizes.length <= 1, fg: p4 > 0 ? '#C8BCAA' : '#162660', bd: isNew ? '#14532D' : '#2E46A0', bg: isNew ? '#E8F6EE' : '#EEF5FE', aria: p4 > 0 ? 'Size ' + z + ' has ' + p4 + ' pairs, sell or move them first' : 'Remove size ' + z, remove: function () { setE({ sizes: E.sizes.filter(function (x) { return x !== z; }) }); } }; });
-      var zin = (E.szIn || '').trim(), dupZ = zin && E.sizes.indexOf(zin) >= 0;
-      ed.szIn = E.szIn || ''; ed.szCls = dupZ ? 'err' : ''; ed.szOff = !zin || dupZ;
-      ed.onSzIn = function (e) { setE({ szIn: e.target.value.replace(/[^0-9.A-Za-z ]/g, '').slice(0, 5) }); };
-      ed.addSize = function () { var v = (self.state.ed.szIn || '').trim(); if (!v || self.state.ed.sizes.indexOf(v) >= 0) return; setE({ sizes: sizeSort(self.state.ed.sizes.concat([v])), szIn: '' }); };
-      ed.note = dupZ ? 'Size ' + zin + ' is already there.' : 'Sizes and colours with pairs in stock can’t be removed; sell or move the pairs first. New ones start at 0 and get their own barcodes when stock comes in.';
-      var addC = E.cols.filter(function (c) { return !cur.st[c]; }).length, remC = Object.keys(cur.st).filter(function (c) { return E.cols.indexOf(c) < 0; }).length, addZ = E.sizes.filter(function (z) { return cur.sizes.indexOf(z) < 0; }).length, remZ = cur.sizes.filter(function (z) { return E.sizes.indexOf(z) < 0; }).length;
-      var changes = addC + remC + addZ + remZ;
-      sh.hasHint = true; sh.hint = changes ? [addC ? addC + ' colour' + (addC > 1 ? 's' : '') + ' added' : '', remC ? remC + ' removed' : '', addZ ? addZ + ' size' + (addZ > 1 ? 's' : '') + ' added' : '', remZ ? remZ + ' size' + (remZ > 1 ? 's' : '') + ' removed' : ''].filter(Boolean).join(' · ') : 'No changes yet'; sh.hintFg = changes ? '#14532D' : '#5B6585';
-      sh.actions = [act('Back', ICONS.left, function () { self.setState({ sheet: 'item' }); }), act('Save changes', ICONS.check, function () { if (!changes) return; var E2 = self.state.ed; var data = self.state.data.map(function (x) { if (x.id !== cur.id) return x; var st = {}; E2.cols.forEach(function (c) { st[c] = E2.sizes.map(function (z) { var i = x.sizes.indexOf(z); return x.st[c] && i >= 0 ? x.st[c][i] : 0; }); }); return Object.assign({}, x, { st: st, sizes: E2.sizes.slice() }); }); self.setState({ data: data, sheet: 'item' }); self.toast(cur.name + ' updated · ' + sh.hint); }, true, !changes, 1.6)];
-    }
-    if (s.sheet === 'adjust' && cur && fwk && cur.st && s.aj) {
-      var A = s.aj, ac = A.c || Object.keys(cur.st)[0], setA = function (patch) { self.setState({ aj: Object.assign({}, self.state.aj, patch) }); };
-      var REASONS = [['damaged', 'Damaged pair', 'Torn, stained or broken sole. Moves to damaged stock.', -1], ['mismatch', 'Mismatched pair', 'Left and right are different sizes or colours.', -1], ['lost', 'Lost or stolen', 'Not in the shop any more.', -1], ['found', 'Found in a count', 'More pairs than Orba shows.', 1], ['display', 'Back from the display shelf', 'The display pair is sellable again.', 1]];
-      sh.title = 'Change stock'; sh.sub = cur.name + ' · ' + cur.no;
-      aj.colours = Object.keys(cur.st).map(function (c) { var p5 = pick(ac === c); return { name: c, sw: SW[c] || '#8C918E', on: p5.on, border: p5.border, bg: p5.bg, pick: function () { setA({ c: c, z: null }); } }; });
-      aj.sizes = cur.sizes.map(function (z, i) { var on = A.z === z, p6 = pick(on); return { s: z, n: cur.st[ac][i], on: p6.on, border: p6.border, bg: p6.bg, aria: 'Size ' + z + ', ' + cur.st[ac][i] + ' pairs', pick: function () { setA({ z: z }); } }; });
-      aj.reasons = REASONS.map(function (r) { var on = A.r === r[0], p7 = pick(on); return { label: r[1], sub: r[2], tag: r[3] < 0 ? '−1' : '+1', tagBg: r[3] < 0 ? '#FDF0EF' : '#E8F6EE', tagFg: r[3] < 0 ? '#B42318' : '#14532D', on: p7.on, border: p7.border, bg: p7.bg, pick: function () { setA({ r: r[0] }); } }; });
-      var R = REASONS.filter(function (r) { return r[0] === A.r; })[0], zi = A.z ? cur.sizes.indexOf(A.z) : -1, have = zi >= 0 ? cur.st[ac][zi] : 0, neg = R && R[3] < 0 && have < 1;
-      var okA = R && zi >= 0 && !neg;
-      sh.hasHint = true; sh.hint = !A.z ? 'Pick the size' : (!R ? 'Pick what happened' : (neg ? 'No ' + ac + ' ' + A.z + ' in stock to take out' : ac + ' ' + A.z + ': ' + have + ' → ' + (have + R[3]) + ' pairs · saved with the reason and your name')); sh.hintFg = okA ? '#14532D' : (neg ? '#B42318' : '#5B6585');
-      sh.actions = [act('Back', ICONS.left, function () { self.setState({ sheet: 'item' }); }), act(R && R[3] > 0 ? 'Add 1 pair' : 'Take out 1 pair', ICONS.check, function () { if (!okA) return; var data = self.state.data.map(function (x) { if (x.id !== cur.id) return x; var st = Object.assign({}, x.st); st[ac] = x.st[ac].map(function (v, i) { return i === zi ? v + R[3] : v; }); return Object.assign({}, x, { st: st }); }); self.setState({ data: data, sheet: 'item' }); self.toast(ac + ' ' + A.z + ' · ' + R[1].toLowerCase() + ' · saved in the stock history'); }, true, !okA, 1.6)];
-    }
-    if (s.sheet === 'insight') {
-      var picked = s.picked;
-      if (fwk) {
-        var gl = [];
-        D.forEach(function (it) { var by = {}; fwGaps(it).forEach(function (g) { (by[g[0]] = by[g[0]] || []).push(g[1]); }); Object.keys(by).forEach(function (c) { gl.push({ key: it.id + c, t: it.name + ' · ' + c, sub: it.no + ' · missing ' + by[c].join(', ') + ' · sold ' + it.sold + (v26On?' (training data)':' in 30 days'), v: by[c].length * 3 }); }); });
-        var on = function (r) { return picked[r.key] !== false; };
-        var totP = gl.reduce(function (a, r) { return a + (on(r) ? r.v : 0); }, 0);
-        sh.title = v26On?'Reorder suggestions':'Reorder missing sizes'; sh.sub = v26On?'Suggested quantity: 3 pairs per missing size':'Core sizes first, 3 pairs each';
-        il.intro = v26On?'Review the missing sizes and select what to include. The list suggests 3 pairs per missing size; quantities can be edited in the exported CSV.':'These sizes are sold out in the middle of the run. Orba suggests 3 pairs of each; change it in the order.';
-        il.rows = gl.map(function (r) { return { t: r.t, sub: r.sub, v: r.v + ' pairs', fg: '#162660', on: on(r) ? 'true' : null, toggle: function () { var m = Object.assign({}, self.state.picked); m[r.key] = !on(r); self.setState({ picked: m }); } }; });
-        il.note = v26On?'Download a local reorder suggestion. This does not create a purchase invoice or send an order.':'The order is a draft in Suppliers. Nothing is sent until you send it.';
-        sh.hasHint = true; sh.hint = totP + ' pairs picked'; sh.hintFg = '#454F70';
-        sh.actions = [act((v26On?'Download reorder list · ':'Draft an order · ') + totP + ' pairs', ICONS.truck, function () { if (!totP) return; if(v26On){let rows=gl.filter(on).map(r=>[r.t,r.sub,r.v]);stockReorderExport(rows);self.toast('Reorder suggestion downloaded · no order placed');return;}self.setState({ sheet: null }); self.toast('Draft order saved in Suppliers · ' + totP + ' pairs'); }, true, !totP)];
+  }, [categories]);
+
+  // Results summary
+  const resultsSummary = useMemo(() => {
+    let variantsCount = 0;
+    let pairsCount = 0;
+    let piecesCount = 0;
+    for (const p of products) {
+      variantsCount += Number(p.variantCount || (p.variants || []).length);
+      if (p.productKind === 'shoe') {
+        pairsCount += Number(p.totalAvailable || 0);
       } else {
-        var bl = [];
-        D.forEach(function (it) { phExpired(it).forEach(function (b) { bl.push({ key: it.id + b[0], t: it.name + ' · ' + b[0], sub: 'Expired ' + ymText(b[1]) + ' · ' + b[2] + ' packs', v: 'Rs ' + n(b[2] * it.price), fg: '#B42318' }); }); phSoon(it).forEach(function (b) { bl.push({ key: it.id + b[0], t: it.name + ' · ' + b[0], sub: daysLeft(b[1]) + ' days left · ' + b[2] + ' packs', v: 'Rs ' + n(b[2] * it.price), fg: '#6B4E00' }); }); });
-        var on2 = function (r) { return picked[r.key] !== false; };
-        var cnt = bl.filter(on2).length;
-        sh.title = 'Return to supplier'; sh.sub = 'Expired and near-expiry batches';
-        il.intro = 'Pick the batches to send back. Suppliers usually take them back before expiry; expired stock is blocked at the counter.';
-        il.rows = bl.map(function (r) { return { t: r.t, sub: r.sub, v: r.v, fg: r.fg, on: on2(r) ? 'true' : null, toggle: function () { var m = Object.assign({}, self.state.picked); m[r.key] = !on2(r); self.setState({ picked: m }); } }; });
-        il.note = 'Values are at the selling price.';
-        sh.hasHint = true; sh.hint = cnt + ' batches picked'; sh.hintFg = '#454F70';
-        sh.actions = [act('Make a return list · ' + cnt, ICONS.refresh, function () { if (!cnt) return; self.setState({ sheet: null }); self.toast('Return list saved in Suppliers · ' + cnt + ' batches'); }, true, !cnt)];
+        piecesCount += Number(p.totalAvailable || 0);
       }
     }
     return {
-      simpleAddActions:[{icon:"+",t:"Add shoes",run:()=>self.nav("additem")},{icon:"+",t:"Add bag",run:()=>scQuickBag(refresh,"bags",onProductSaved)},{icon:"+",t:"Add shoe care",run:()=>scQuickBag(refresh,"acc",onProductSaved)}],simpleNoticeOn:!!s.simpleNotice,simpleNoticeTitle:s.simpleNotice?"Saved · "+(s.simpleNotice.name||s.simpleNotice.sku):"",simpleNoticeDetail:s.simpleNotice?s.simpleNotice.sku+" · "+s.simpleNotice.total+" "+(s.simpleNotice.unit||"pieces")+" · "+s.simpleNotice.total+" new pending stickers":"",simpleNoticeOpenProduct:()=>{let z=s.simpleNotice,g=v26Catalogue().groups.find(g=>g.article===z?.sku&&g.cat===z?.kind);if(g)focusArticle(g.key,owner,refresh);},simpleNoticeLabels:!!s.simpleNotice?.batch,simpleNoticeOpenLabels:()=>v26LabelLink(null,s.simpleNotice?.batch),simpleNoticeDismiss:()=>self.setState({simpleNotice:null}),matrixMin:v26On?690:0,v26On,v26List,v26Matrix,v26LegacyCats:owner&&!v26On,v31FilterOpen:!!s.v31FilterOpen,v31FilterToggle:e=>{e.preventDefault();self.setState({v31FilterOpen:!s.v31FilterOpen})},v26Actions,v30Primary,v30More,v26Stats,focusAddOn:owner&&v26On,focusLegacyAdd:!viewOnly&&(!v26On||!owner),focusAdd:()=>focusEntry(()=>self.nav("additem"),op,refresh,onProductSaved),focusHealth:v28Health.slice(0,4),focusGroups:[{title:"Purchasing",names:["Smart replenishment","Supplier balances","Supplier returns"]},{title:"Stock control",names:["Stocktake","Stock count","Damaged stock"]},{title:"Stock movement",names:["Branches & transfers","Reservations","Stock history"]},{title:"Merchandising",names:["Footwear & bags","Offers & wholesale","Manage categories"]},{title:"Reports",names:["Inventory assistant","Inventory analytics"]}].map(g=>({title:g.title,actions:v30More.filter(a=>g.names.includes(a.t))})),v32HasQuery:!!s.v26Query,v32ClearQuery:()=>self.setState({v26Query:"",v26Open:null,v28Closed:null}),v32Active:!!(s.v26Query||cat!=="all"||health!=="all"||sort!=="catalogue"||sub||status!=="active"),v32FilterBadge:(health!=="all"||sort!=="catalogue"||sub||status!=="active")?" · Active":"",v30LegacyOperations:owner&&!v26On,sfCategory:sub,sfStatus:status,sfCategories:m2Nodes().map(n=>({id:n.id,label:m2Path(n)})),sfCategorySet:e=>self.setState({sfCategory:e.target.value,sfLimit:24,v26Open:null}),sfStatusSet:e=>self.setState({sfStatus:e.target.value,sfLimit:24,v26Open:null}),sfMore:found.length>sfLimit,sfMoreText:'Show more · '+Math.min(sfLimit,found.length)+' of '+found.length,sfLoadMore:()=>self.setState({sfLimit:sfLimit+24}),v26Rows,v26Empty:!v26Rows.length,v28ShowBagHeader:!v26On&&fwMode()&&fwk&&W>=600,v28ShowCountHeader:!v26On&&!viewOnly&&W>=600,v28HeaderFlex:W<600?"1 1 100%":"1 1 220px",v26Match:found.length+' articles · '+v28Count+' variants',v28Match:v28Pairs+' pairs · '+v28Pieces+' pieces in results',v28Health,v28Sort:sort,v28SetSort:e=>self.setState({v28Sort:e.target.value}),v28Reset:()=>self.setState({v26Query:'',v26Cat:'all',v28Health:'all',v28Sort:'catalogue',sfCategory:'',sfStatus:'active',sfLimit:24,v26Open:null,v28Closed:null}),v26Query:s.v26Query||'',v26Search:e=>self.setState({v26Query:e.target.value.slice(0,80),sfLimit:24,v26Open:null,v28Closed:null,simpleNotice:null}),v26Views:[button('Catalogue',()=>self.setState({v26View:'all',sfStatus:'active'}),v26List&&status!=='archived'),button('Size matrix',()=>self.setState({v26View:'matrix',sfStatus:'active',sheet:null,open:null,cat:'all',q:'',tab:'all'}),!v26List),...(owner?[button('Categories',()=>sfCollections(()=>{let cat=sfCurrentCategory(self.state.sfCategory);self.setState({sfCategory:cat,sfLimit:24,v26Rev:(self.state.v26Rev||0)+1});setTimeout(()=>{let el=document.querySelector('[aria-label="Filter by category"]');if(el)el.value=cat;},100);})),button('Archived articles',()=>self.setState({v26View:'all',sfStatus:status==='archived'?'active':'archived',v26Query:'',v26Cat:'all',v28Health:'all',sfCategory:'',sfLimit:24}),status==='archived')]:[])],v26Cats:[['all','All'],['women','Ladies'],['men','Men'],['kids','Kids'],['bags','Bags'],['acc','Shoe care']].map(x=>button(x[1],()=>self.setState({v26Cat:x[0],v26Open:null,v28Closed:null}),cat===x[0])),
-      fwBagVisible:fwMode()&&fwk,fwBagOpen:()=>fwBagUI(owner?'owner':viewOnly?'cashier':'inventory',()=>self.setState({q:self.state.q})),v21Open:()=>v21UI(owner?'owner':'inventory','stock',()=>{if(fwk)self.setState({data:oi5Feet().map(oi6Clone)});else self.setState({q:self.state.q});},null,'Overview'),
-      ic: ICONS, W: W, H: H, padX: wide ? 28 : 16, owner: owner, canChange: !viewOnly, viewOnly: viewOnly, eyebrow: eyebrow, ins: ins,
-      count: function () {if(fwMode()&&owner){v21UI('owner','stock',()=>self.setState({data:oi5Feet().map(oi6Clone)}),null,'Stock count');return;}self.toast('Count opens for ' + (fwk ? 'pairs by size' : 'packs by batch'));}, goCats: function (e) { self.nav('categories', e); }, goAdd: function (e) { self.nav('additem', e); },
-      addHref: fwk ? 'AppAddItemShoes.dc.html' : 'AppAddItemPharmacy.dc.html', addLabel: fwk ? 'Add article' : 'Add medicine',
-      openInsight: function () { if(v26On&&owner){m9Hub('owner',refresh);return;}self.setState({ sheet: 'insight', picked: {} }); },
-      tabs: TABS.map(function (t) { var on = s.tab === t[0], g = seg(on), c = D.filter(t[2]).length; return { label: t[1], count: c, sel: on ? 'true' : 'false', bg: g.bg, fg: g.fg, sh: g.sh, cBg: on ? '#162660' : '#ffffff', cFg: on ? '#ffffff' : '#454F70', pick: function () { self.setState({ tab: t[0] }); } }; }),
-      q: s.q, onQ: function (e) { self.setState({ q: e.target.value.slice(0, 40) }); }, qPh: fwk ? 'Article number, name or barcode' : 'Medicine, maker or barcode',
-      chips: chipsSrc.map(function (c) { var on = s.cat === c[0], cnt = c[0] === 'all' ? D.length : D.filter(function (x) { return x.cat === c[0]; }).length; return { label: c[1], count: cnt, on: on ? 'true' : 'false', bg: on ? '#162660' : '#ffffff', fg: on ? '#ffffff' : '#162660', bd: on ? '#162660' : '#D9CFC0', cfg: on ? '#BFD0EE' : '#5B6585', pick: function () { self.setState({ cat: c[0] }); } }; }),
-      tableLabel: tableLabel, cols: cols, head: head.map(function (h) { return { t: h[0], al: h[1] }; }), rows: rows, noRows: !rows.length, legend: legend,
-      sheetOpen: !!s.sheet && (s.sheet === 'insight' || !!cur), sheetW: s.sheet === 'insight' ? 520 : 480, closeSheet: function () { self.setState({ sheet: null, open: null }); },
-      sh: sh, shFwItem: s.sheet === 'item' && fwk && !!cur, shPhItem: s.sheet === 'item' && !fwk && !!cur, shFwRecv: s.sheet === 'receive' && fwk && !!cur, shPhRecv: s.sheet === 'receive' && !fwk && !!cur, shInsight: s.sheet === 'insight',
-      showOi2Receipt:!!(fwk&&s.sheet==='item'&&s.oi2Receipt&&cur&&s.oi2Receipt.article===cur.id),oi2ReceiptTitle:s.oi2Receipt?s.oi2Receipt.id+' · '+s.oi2Receipt.quantity+' pairs received':'',oi2ReceiptDetail:s.oi2Receipt?(s.oi2Receipt.supplier+' · '+s.oi2Receipt.invoice+' · '+(s.oi2Receipt.labelBatch?oi3Pending(oi3State().batches.find(function(b){return b.id===s.oi2Receipt.labelBatch;})):0)+' labels pending'+(owner&&s.oi2Receipt.total!==null?' · '+oi2Money(s.oi2Receipt.total)+' · payable '+oi2Money(s.oi2Receipt.payable):'')):'',oi2ReceiptLines:s.oi2Receipt?s.oi2Receipt.lines.map(function(l){return {text:l.colour+' · '+l.size+' · '+l.before+' → '+l.after+' · '+l.quantity+' received'};}):[],oi2ReviewLabels:function(){var r=self.state.oi2Receipt;if(!r)return;if(r.labelBatch&&owner&&v26On){v26LabelLink(null,r.labelBatch);}else if(r.labelBatch&&owner&&P.onNavigate){oi3Handoff(P,r.labelBatch);}else self.setState({oi2Review:true});},oi2ReviewOpen:!!s.oi2Review,oi2ReviewText:s.oi2Receipt?s.oi2Receipt.labels+' labels originally requested · owner can review saved batch in Settings › Labels & printers. No print sent.':'',fw: fw, ph: ph, rv: rv, rp: rp, il: il, ed: ed, aj: aj, shFwEdit: s.sheet === 'editsc' && fwk && !!cur, shFwAdj: s.sheet === 'adjust' && fwk && !!cur,
-      openEdit: function () { var c = self.state.data.filter(function (x) { return x.id === self.state.open; })[0]; self.setState({ sheet: 'editsc', ed: { cols: Object.keys(c.st), sizes: c.sizes.slice(), szIn: '' } }); }, toBranch: function () { if(v26On&&owner){self.setState({sheet:null});op('Transfers');}else self.toast('Owner access required for a stock transfer'); },
-      toastOn: !!s.toast, toastText: s.toast || ''
+      articles: pagination.total || products.length,
+      variants: variantsCount,
+      pairs: pairsCount,
+      pieces: piecesCount,
     };
-  }
-}
+  }, [products, pagination.total]);
 
-export default class Inventory extends InventoryBase {
-  static defaultProps = DEFAULT_PROPS;
+  // Size Matrix rows: strictly exclude shoe_care from shoe size matrix rules!
+  const matrixArticles = useMemo(() => {
+    return products.filter((p) => p.productKind !== 'shoe_care' && Array.isArray(p.variants) && p.variants.length > 0);
+  }, [products]);
 
-  constructor(props: any) {
-    super(props);
-    if (!this.state) this.state = {};
-  }
+  const handleRestore = async (productId: string, name: string) => {
+    setRestoringId(productId);
+    const res = await stockApi.restoreProduct(productId, activeBranchId || undefined);
+    setRestoringId(null);
+    if (!res.ok) {
+      showToast(res.error?.message || 'Could not restore article.');
+      return;
+    }
+    await refreshAll(`${name} restored to active catalogue`);
+  };
 
-  render() {
-    const v: any = this.renderVals ? this.renderVals() : {};
-    return (
-      <>
-        <div style={dcStyle(((this.props?.preview ? ("width:" + dcStr(v?.W) + "px;height:" + dcStr(v?.H) + "px;") : "width:100%;height:100%;") + "position:relative;overflow:hidden;background:#F1E4D1;color:#162660;font-family:Outfit,'Segoe UI',Roboto,system-ui,sans-serif;font-size:15px;display:flex;flex-direction:column"))}><header className="orba-stock-head" style={dcStyle(("flex:none;display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px;padding:12px " + dcStr(v?.padX) + "px 12px"))}><span style={dcStyle(("flex:" + dcStr(v?.v28HeaderFlex) + ";min-width:0;display:flex;flex-direction:column;gap:2px"))}>{Boolean(v?.v26Matrix) ? (<><span className="num" style={dcStyle("font-size:13px;color:#5B6585;white-space:normal;overflow-wrap:anywhere")}>{dcStr(v?.eyebrow)}</span></>) : null}<h1 style={dcStyle("margin:0;font-family:Outfit,sans-serif;font-size:28px;font-weight:700;line-height:1.15")}>{"Stock"}</h1></span>{Boolean(v?.v30LegacyOperations) ? (<><button className="bs" onClick={(typeof (v?.v21Open) === 'function' ? (v?.v21Open) : undefined) as any} style={dcStyle("min-height:44px;padding:8px 14px;border:1px solid #D9CFC0;border-radius:12px;background:#fff;color:#162660;font-size:14px;font-weight:700")}>{"Stock operations"}</button></>) : null}{Boolean(v?.v28ShowBagHeader) ? (<><button className="bs" onClick={(typeof (v?.fwBagOpen) === 'function' ? (v?.fwBagOpen) : undefined) as any} style={dcStyle("min-height:44px;padding:8px 14px;border:1px solid #D9CFC0;border-radius:12px;background:#fff;color:#162660;font-size:14px;font-weight:700")}>{"Bags & pieces"}</button></>) : null}{Boolean(false) ? (<></>) : null}{Boolean(v?.v28ShowCountHeader) ? (<><button className="bs" onClick={(typeof (v?.count) === 'function' ? (v?.count) : undefined) as any} style={dcStyle("height:48px;padding:0 14px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px")}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.box) == null || (v?.ic?.box) === false ? undefined : (v?.ic?.box) === true ? '' : String(v?.ic?.box)}></path></svg>{"Count"}</button></>) : null}{Boolean(v?.v26LegacyCats) ? (<><a href={dcHref("AppCategories.dc.html")} className="bs" style={dcStyle("height:48px;padding:0 14px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;color:#162660;text-decoration:none;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px")} onClick={dcLinkClick("AppCategories.dc.html", v?.goCats)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.grid) == null || (v?.ic?.grid) === false ? undefined : (v?.ic?.grid) === true ? '' : String(v?.ic?.grid)}></path></svg>{"Categories"}</a></>) : null}{Boolean(v?.focusAddOn) ? (<><button className="focus-add" onClick={(typeof (v?.focusAdd) === 'function' ? (v?.focusAdd) : undefined) as any}><svg className="df-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14"></path></svg><span>{"Add stock"}</span></button></>) : null}{Boolean(v?.focusLegacyAdd) ? (<><a href={dcHref(dcStr(v?.addHref))} className="bk" style={dcStyle("height:48px;padding:0 16px;border-radius:12px;background:#162660;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px")} onClick={dcLinkClick(dcStr(v?.addHref), v?.goAdd)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d={(v?.ic?.plus) == null || (v?.ic?.plus) === false ? undefined : (v?.ic?.plus) === true ? '' : String(v?.ic?.plus)}></path></svg>{dcStr(v?.addLabel)}</a></>) : null}{Boolean(v?.viewOnly) ? (<><span style={dcStyle("height:36px;padding:0 12px;border-radius:999px;background:#EAF2FD;color:#24398A;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;align-self:center")}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.lock) == null || (v?.ic?.lock) === false ? undefined : (v?.ic?.lock) === true ? '' : String(v?.ic?.lock)}></path></svg>{"View only · ask the stockkeeper to change stock"}</span></>) : null}</header>{Boolean(v?.v26On) ? (<><div className="orba-stock-tools" style={dcStyle(("flex:none;padding:0 " + dcStr(v?.padX) + "px 10px;display:grid;gap:8px"))}><div className="orba-stock-primary" aria-label="Stock actions">{(v?.v30Primary || []).map((a: any, $index: number) => (<React.Fragment key={$index}><button onClick={(typeof (a?.run) === 'function' ? (a?.run) : undefined) as any} style={dcStyle(("flex:none;white-space:nowrap;min-height:42px;padding:8px 12px;border:1px solid #D9CFC0;border-radius:10px;background:" + dcStr(a?.bg) + ";color:" + dcStr(a?.fg) + ";font-weight:700"))}>{dcStr(a?.t)}</button></React.Fragment>))}{Boolean(v?.owner) ? (<><details className="orba-more"><summary>{"Stock operations"}</summary><div className="orba-action-grid">{(v?.focusGroups || []).map((g: any, $index: number) => (<React.Fragment key={$index}><section className="focus-op-group"><b>{dcStr(g?.title)}</b>{(g?.actions || []).map((a: any, $index: number) => (<React.Fragment key={$index}><button onClick={(e: any) => { const d = e.currentTarget?.closest?.('details'); if (d) d.open = false; if (typeof (a?.run) === 'function') a.run(e); }}>{dcStr(a?.t)}</button></React.Fragment>))}</section></React.Fragment>))}</div></details></>) : null}</div><div style={dcStyle("display:flex;flex-wrap:wrap;gap:6px")}>{(v?.v26Views || []).map((a: any, $index: number) => (<React.Fragment key={$index}><button onClick={(typeof (a?.run) === 'function' ? (a?.run) : undefined) as any} aria-pressed={(a?.on) == null || (a?.on) === false ? undefined : (a?.on) === true ? '' : String(a?.on)} style={dcStyle(("min-height:40px;padding:8px 12px;border:1px solid #D9CFC0;border-radius:10px;background:" + dcStr(a?.bg) + ";color:" + dcStr(a?.fg) + ";font-weight:700"))}>{dcStr(a?.t)}</button></React.Fragment>))}</div></div></>) : null}{Boolean(v?.v26List) ? (<><main style={dcStyle(("flex:1;min-height:0;overflow:auto;padding:0 " + dcStr(v?.padX) + "px 20px;display:block"))}><div style={dcStyle("display:grid;gap:10px;min-width:0")}>{Boolean(v?.owner) ? (<><section className="simple-stock-quick" aria-label="Add product directly"><div className="simple-quick-title"><b>{"Add a product"}</b><span>{"Choose type once"}</span></div><div className="simple-stock-shortcuts">{(v?.simpleAddActions || []).map((a: any, $index: number) => (<React.Fragment key={$index}><button onClick={(typeof (a?.run) === 'function' ? (a?.run) : undefined) as any}><span className="simple-shortcut-icon" aria-hidden="true">{dcStr(a?.icon)}</span><span>{dcStr(a?.t)}</span></button></React.Fragment>))}</div></section></>) : null}{Boolean(v?.simpleNoticeOn) ? (<><section className="simple-stock-notice" role="status"><div><b>{dcStr(v?.simpleNoticeTitle)}</b><span>{dcStr(v?.simpleNoticeDetail)}</span></div><button onClick={(typeof (v?.simpleNoticeOpenProduct) === 'function' ? (v?.simpleNoticeOpenProduct) : undefined) as any}>{"View product"}</button>{Boolean(v?.simpleNoticeLabels) ? (<><button onClick={(typeof (v?.simpleNoticeOpenLabels) === 'function' ? (v?.simpleNoticeOpenLabels) : undefined) as any}>{"Labels"}</button></>) : null}<button onClick={(typeof (v?.simpleNoticeDismiss) === 'function' ? (v?.simpleNoticeDismiss) : undefined) as any} aria-label="Dismiss saved product message">{"Dismiss"}</button></section></>) : null}<div className="orba-stock-search"><label htmlFor="v26-stock-search" style={dcStyle("font-size:13px;font-weight:700")}>{"Find article, variant or barcode"}</label><div className="orba-stock-searchrow"><svg className="df-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M20 20l-3.5-3.5"></path></svg><input id="v26-stock-search" type="search" value={dcStr(v?.v26Query)} onChange={(typeof (v?.v26Search) === 'function' ? (v?.v26Search) : undefined) as any} placeholder="Search or scan barcode" style={dcStyle("display:block;width:100%;min-height:46px;background:white;border:1px solid #8A8276;border-radius:12px;padding:10px;margin-top:4px;color:#162660")} />{Boolean(v?.v32HasQuery) ? (<><button className="orba-stock-clear" onClick={(typeof (v?.v32ClearQuery) === 'function' ? (v?.v32ClearQuery) : undefined) as any} aria-label="Clear stock search">{"Clear"}</button></>) : null}</div></div><div className="orba-stock-overview" aria-label="Inventory totals" style={dcStyle("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px")}>{(v?.v26Stats || []).map((a: any, $index: number) => (<React.Fragment key={$index}><div className="orba-stock-stat" style={dcStyle("padding:12px;background:white;border:1px solid #E9E1D5;border-radius:12px")}><span style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(a?.t)}</span><div style={dcStyle("font-size:22px;font-weight:700")}>{dcStr(a?.n)}</div></div></React.Fragment>))}</div><div className="focus-cats" role="group" aria-label="Catalogue category" style={dcStyle("display:flex;flex-wrap:wrap;gap:6px")}>{(v?.v26Cats || []).map((a: any, $index: number) => (<React.Fragment key={$index}><button onClick={(typeof (a?.run) === 'function' ? (a?.run) : undefined) as any} aria-pressed={(a?.on) == null || (a?.on) === false ? undefined : (a?.on) === true ? '' : String(a?.on)} style={dcStyle(("min-height:40px;padding:8px 12px;border:1px solid #D9CFC0;border-radius:999px;background:" + dcStr(a?.bg) + ";color:" + dcStr(a?.fg) + ";font-weight:700"))}>{dcStr(a?.t)}</button></React.Fragment>))}</div><div className="focus-health" role="group" aria-label="Quick inventory filters">{(v?.focusHealth || []).map((a: any, $index: number) => (<React.Fragment key={$index}><button onClick={(typeof (a?.run) === 'function' ? (a?.run) : undefined) as any} aria-pressed={(a?.on) == null || (a?.on) === false ? undefined : (a?.on) === true ? '' : String(a?.on)}>{dcStr(a?.t)}</button></React.Fragment>))}</div><details className="orba-filters" open={Boolean(v?.v31FilterOpen)}><summary onClick={(typeof (v?.v31FilterToggle) === 'function' ? (v?.v31FilterToggle) : undefined) as any}>{("Stock health & sorting" + dcStr(v?.v32FilterBadge))}</summary><div className="sf-filters"><label>{"Custom category"}<select aria-label="Filter by category" value={dcStr(v?.sfCategory)} onChange={(typeof (v?.sfCategorySet) === 'function' ? (v?.sfCategorySet) : undefined) as any}><option value="">{"All custom categories"}</option>{(v?.sfCategories || []).map((c: any, $index: number) => (<React.Fragment key={$index}><option value={(c?.id) == null || (c?.id) === false ? undefined : (c?.id) === true ? '' : String(c?.id)}>{dcStr(c?.label)}</option></React.Fragment>))}</select></label><label>{"Article status"}<select aria-label="Article status" value={dcStr(v?.sfStatus)} onChange={(typeof (v?.sfStatusSet) === 'function' ? (v?.sfStatusSet) : undefined) as any}><option value="all">{"All articles"}</option><option value="active">{"Active only"}</option><option value="archived">{"Archived only"}</option></select></label></div><div role="group" aria-label="Inventory health" style={dcStyle("display:flex;gap:6px;flex-wrap:wrap;padding:8px 0")}>{(v?.v28Health || []).map((a: any, $index: number) => (<React.Fragment key={$index}><button onClick={(typeof (a?.run) === 'function' ? (a?.run) : undefined) as any} aria-pressed={(a?.on) == null || (a?.on) === false ? undefined : (a?.on) === true ? '' : String(a?.on)} style={dcStyle(("flex:none;white-space:nowrap;min-height:40px;padding:8px 12px;border:1px solid #D9CFC0;border-radius:10px;background:" + dcStr(a?.bg) + ";color:" + dcStr(a?.fg) + ";font-weight:600"))}>{dcStr(a?.t)}</button></React.Fragment>))}</div><div style={dcStyle("display:flex;flex-wrap:wrap;align-items:center;gap:8px")}><div role="status" style={dcStyle("flex:1;min-width:140px;font-size:13px;color:#5B6585")}>{(dcStr(v?.v26Match) + " · " + dcStr(v?.v28Match))}<br />{"Available excludes held, quarantine and in-transit units. Training stock."}</div><label style={dcStyle("font-size:12px;font-weight:600")}>{"Sort articles"}<select aria-label="Sort articles" value={dcStr(v?.v28Sort)} onChange={(typeof (v?.v28SetSort) === 'function' ? (v?.v28SetSort) : undefined) as any} style={dcStyle("display:block;min-height:40px;padding:6px;background:white;border:1px solid #D9CFC0;border-radius:9px;color:#162660")}><option value="catalogue">{"Catalogue order"}</option><option value="name">{"Name A–Z"}</option><option value="low">{"Lowest stock first"}</option></select></label><button onClick={(typeof (v?.v28Reset) === 'function' ? (v?.v28Reset) : undefined) as any} style={dcStyle("min-height:40px;background:white;border:1px solid #D9CFC0;border-radius:9px;padding:8px 12px;color:#162660;font-weight:600")}>{"Clear filters"}</button></div></details><div className="orba-stock-results"><div role="status" className="orba-result">{(dcStr(v?.v26Match) + " · " + dcStr(v?.v28Match))}</div>{Boolean(v?.v32Active) ? (<><button onClick={(typeof (v?.v28Reset) === 'function' ? (v?.v28Reset) : undefined) as any} className="orba-stock-clear">{"Reset view"}</button></>) : null}</div><div className="focus-table" aria-label="Article catalogue"><div className="focus-table-head"><span>{"Article / category"}</span><span>{"Available"}</span><span>{"Quick actions"}</span></div>{(v?.v26Rows || []).map((a: any, $index: number) => (<React.Fragment key={$index}><article data-detail={(a?.focusDetail) == null || (a?.focusDetail) === false ? undefined : (a?.focusDetail) === true ? '' : String(a?.focusDetail)} className="orba-stock-card" style={dcStyle("background:white;border:1px solid #E9E1D5;border-radius:14px;padding:12px;display:grid;gap:8px")}><div className="orba-stock-cardhead" style={dcStyle("display:flex;align-items:center;gap:8px;flex-wrap:wrap")}><div style={dcStyle("flex:1;min-width:140px")}><button className="m1-product-name" onClick={(typeof (a?.focusQuick) === 'function' ? (a?.focusQuick) : undefined) as any} aria-label={(a?.productAria) == null || (a?.productAria) === false ? undefined : (a?.productAria) === true ? '' : String(a?.productAria)}>{dcStr(a?.name)}</button><div style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(a?.sub)}</div></div><b className="focus-total" style={dcStyle("font-size:18px")}>{dcStr(a?.total)}</b><button className="focus-row-actions" onClick={(typeof (a?.focusQuick) === 'function' ? (a?.focusQuick) : undefined) as any} aria-label={(a?.focusAria) == null || (a?.focusAria) === false ? undefined : (a?.focusAria) === true ? '' : String(a?.focusAria)}><span>{"Details"}</span><svg className="df-icon" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18l6-6-6-6"></path></svg></button><button className="orba-variant-toggle" onClick={(typeof (a?.open) === 'function' ? (a?.open) : undefined) as any} aria-label={(dcStr(a?.action) + " · " + dcStr(a?.name))} aria-expanded={(a?.expanded) == null || (a?.expanded) === false ? undefined : (a?.expanded) === true ? '' : String(a?.expanded)} style={dcStyle("min-height:40px;border:1px solid #D9CFC0;border-radius:10px;padding:8px 12px;background:#F8F2E9;color:#162660;font-weight:700")}>{dcStr(a?.action)}</button>{Boolean(a?.canManage) ? (<><button className="sf-manage" onClick={(typeof (a?.manage) === 'function' ? (a?.manage) : undefined) as any}>{"Manage"}</button></>) : null}</div>{Boolean(a?.sfFlag) ? (<><div className="sf-tag">{dcStr(a?.sfFlag)}</div></>) : null}<div className="orba-stock-meta" style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(a?.meta)}</div>{Boolean(a?.easyActive) ? (<><div className="easy-stock-actions"><button onClick={(typeof (a?.easyReceive) === 'function' ? (a?.easyReceive) : undefined) as any}>{dcStr(a?.easyReceiveText)}</button><button onClick={(typeof (a?.easyLabels) === 'function' ? (a?.easyLabels) : undefined) as any}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 5v14M7 5v14M10 5v14M15 5v14M18 5v14M21 5v14"></path></svg>{" Create labels"}</button></div></>) : null}{Boolean(a?.on) ? (<>{(a?.variants || []).map((r: any, $index: number) => (<React.Fragment key={$index}><div className="orba-stock-variant" style={dcStyle("padding:10px 0;border-top:1px solid #E9E1D5;display:flex;gap:8px;flex-wrap:wrap;align-items:center")}><div style={dcStyle("flex:1;min-width:130px")}><b>{dcStr(r?.variant)}</b><div className="polish-variant-code" style={dcStyle("font-size:12px;color:#5B6585;overflow-wrap:anywhere")}>{("Barcode: " + dcStr(r?.code))}</div><div style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(r?.meta)}</div></div><b>{dcStr(r?.qty)}</b><b>{dcStr(r?.price)}</b>{Boolean(r?.can) ? (<><button onClick={(typeof (r?.receive) === 'function' ? (r?.receive) : undefined) as any} style={dcStyle("min-height:40px;background:#162660;border:0;border-radius:9px;padding:8px 12px;color:white;font-weight:700")}>{"Receive"}</button><button onClick={(typeof (r?.label) === 'function' ? (r?.label) : undefined) as any} style={dcStyle("min-height:40px;background:white;border:1px solid #D9CFC0;border-radius:9px;padding:8px 12px;color:#162660;font-weight:700")}>{"Labels"}</button><button onClick={(typeof (r?.count) === 'function' ? (r?.count) : undefined) as any} style={dcStyle("min-height:40px;background:white;border:1px solid #D9CFC0;border-radius:9px;padding:8px 12px;color:#162660;font-weight:600")}>{"Count variant"}</button><button onClick={(typeof (r?.reserve) === 'function' ? (r?.reserve) : undefined) as any} style={dcStyle("min-height:40px;background:white;border:1px solid #D9CFC0;border-radius:9px;padding:8px 12px;color:#162660;font-weight:600")}>{"Reserve variant"}</button></>) : null}</div></React.Fragment>))}</>) : null}</article></React.Fragment>))}</div>{Boolean(v?.sfMore) ? (<><button className="sf-more" onClick={(typeof (v?.sfLoadMore) === 'function' ? (v?.sfLoadMore) : undefined) as any}>{dcStr(v?.sfMoreText)}</button></>) : null}{Boolean(v?.v26Empty) ? (<><div style={dcStyle("background:white;padding:24px;border-radius:14px;text-align:center;color:#5B6585")}><b style={dcStyle("display:block;color:#162660;margin-bottom:8px")}>{"No matching articles"}</b><span>{"Try a different barcode, article name or filter."}</span><div style={dcStyle("margin-top:12px")}><button className="orba-stock-clear" onClick={(typeof (v?.v28Reset) === 'function' ? (v?.v28Reset) : undefined) as any}>{"Show all articles"}</button></div></div></>) : null}</div></main></>) : null}{Boolean(v?.v26Matrix) ? (<><div className="orba-matrix-tools" style={dcStyle(("flex:none;padding:0 " + dcStr(v?.padX) + "px 10px;display:flex;flex-direction:column;gap:10px"))}>{Boolean(v?.canChange) ? (<><div className="orba-matrix-insight" role="status" style={dcStyle(("display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:" + dcStr(v?.ins?.bg) + ";color:" + dcStr(v?.ins?.fg)))}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={dcStyle("flex:none")}><path d={(v?.ins?.d) == null || (v?.ins?.d) === false ? undefined : (v?.ins?.d) === true ? '' : String(v?.ins?.d)}></path></svg><span style={dcStyle("flex:1;min-width:0;display:flex;flex-direction:column;gap:1px")}><b style={dcStyle("font-size:15px")}>{dcStr(v?.ins?.title)}</b><span style={dcStyle("font-size:13px;line-height:1.4")}>{dcStr(v?.ins?.sub)}</span></span><button className="bs" onClick={(typeof (v?.openInsight) === 'function' ? (v?.openInsight) : undefined) as any} style={dcStyle(("height:44px;padding:0 14px;border:1px solid " + dcStr(v?.ins?.fg) + ";border-radius:12px;background:#ffffff;color:" + dcStr(v?.ins?.fg) + ";font-size:14px;font-weight:700;white-space:nowrap"))}>{dcStr(v?.ins?.cta)}</button></div></>) : null}<div style={dcStyle("display:flex;gap:10px;align-items:center;flex-wrap:wrap")}><div role="tablist" aria-label="Show" style={dcStyle("display:flex;gap:2px;padding:3px;border-radius:12px;background:#ECE4D8")}>{(v?.tabs || []).map((t: any, $index: number) => (<React.Fragment key={$index}><button role="tab" aria-selected={(t?.sel) == null || (t?.sel) === false ? undefined : (t?.sel) === true ? '' : String(t?.sel)} onClick={(typeof (t?.pick) === 'function' ? (t?.pick) : undefined) as any} style={dcStyle(("height:40px;padding:0 12px;border:0;border-radius:9px;background:" + dcStr(t?.bg) + ";color:" + dcStr(t?.fg) + ";box-shadow:" + dcStr(t?.sh) + ";font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;white-space:nowrap"))}>{dcStr(t?.label)}<span className="num" style={dcStyle(("min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:" + dcStr(t?.cBg) + ";color:" + dcStr(t?.cFg) + ";font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center"))}>{dcStr(t?.count)}</span></button></React.Fragment>))}</div><div className="field" style={dcStyle("flex:1;min-width:220px;height:46px;display:flex;align-items:center;gap:8px;border:1px solid #8A8276;border-radius:12px;padding:0 12px;background:#ffffff")}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6585" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.search) == null || (v?.ic?.search) === false ? undefined : (v?.ic?.search) === true ? '' : String(v?.ic?.search)}></path></svg><label htmlFor="inv-q" className="sr">{"Search stock"}</label><input id="inv-q" type="search" autoComplete="off" value={dcStr(v?.q)} onChange={(typeof (v?.onQ) === 'function' ? (v?.onQ) : undefined) as any} placeholder={(v?.qPh) == null || (v?.qPh) === false ? undefined : (v?.qPh) === true ? '' : String(v?.qPh)} style={dcStyle("flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:15px")} /></div></div><div role="group" aria-label="Category" style={dcStyle("display:flex;gap:6px;flex-wrap:wrap")}>{(v?.chips || []).map((c: any, $index: number) => (<React.Fragment key={$index}><button aria-pressed={(c?.on) == null || (c?.on) === false ? undefined : (c?.on) === true ? '' : String(c?.on)} onClick={(typeof (c?.pick) === 'function' ? (c?.pick) : undefined) as any} style={dcStyle(("height:40px;padding:0 14px;border:1px solid " + dcStr(c?.bd) + ";border-radius:999px;background:" + dcStr(c?.bg) + ";color:" + dcStr(c?.fg) + ";font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px"))}>{dcStr(c?.label)}<span className="num" style={dcStyle(("font-size:13px;color:" + dcStr(c?.cfg)))}>{dcStr(c?.count)}</span></button></React.Fragment>))}</div></div><div className="orba-matrix-hint" role="note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h16M8 8l-4 4 4 4m8-8 4 4-4 4"></path></svg>{" Scroll across for sizes and stock details. Select an article to view its variants."}</div><main className="orba-matrix-scroll" aria-label="Scrollable size matrix" tabIndex={0} style={dcStyle(("flex:1;min-height:0;overflow:auto;padding:0 " + dcStr(v?.padX) + "px 20px"))}><div className="orba-matrix-table" role="table" aria-label={(v?.tableLabel) == null || (v?.tableLabel) === false ? undefined : (v?.tableLabel) === true ? '' : String(v?.tableLabel)} style={dcStyle(("min-width:" + dcStr(v?.matrixMin) + "px;background:#ffffff;border:1px solid #E9E1D5;border-radius:18px;overflow:hidden"))}><div role="row" style={dcStyle(("display:grid;grid-template-columns:" + dcStr(v?.cols) + ";background:#F8F2E9;border-bottom:1px solid #E9E1D5;position:sticky;top:0;z-index:1"))}>{(v?.head || []).map((h: any, $index: number) => (<React.Fragment key={$index}><span role="columnheader" style={dcStyle(("padding:10px 12px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#5B6585;text-align:" + dcStr(h?.al)))}>{dcStr(h?.t)}</span></React.Fragment>))}</div>{(v?.rows || []).map((r: any, $index: number) => (<React.Fragment key={$index}><div role="row" style={dcStyle(("display:grid;grid-template-columns:" + dcStr(v?.cols) + ";align-items:center;border-bottom:1px solid #F6F0E7;min-height:72px;background:" + dcStr(r?.bg)))}><span role="rowheader" style={dcStyle("padding:8px 12px;min-width:0")}><button className="row" onClick={(typeof (r?.open) === 'function' ? (r?.open) : undefined) as any} style={dcStyle("width:100%;border:0;background:transparent;padding:0;display:flex;align-items:center;gap:12px;text-align:left;min-height:56px")}><span style={dcStyle(("width:52px;height:52px;flex:none;border-radius:12px;background:" + dcStr(r?.tint) + ";color:" + dcStr(r?.tfg) + ";display:flex;align-items:center;justify-content:center;overflow:hidden"))}>{Boolean(r?.hasArt) ? (<><svg width="44" height="44" viewBox="0 0 120 120" aria-hidden="true"><path d={(r?.art?.body) == null || (r?.art?.body) === false ? undefined : (r?.art?.body) === true ? '' : String(r?.art?.body)} fill={(r?.art?.fill) == null || (r?.art?.fill) === false ? undefined : (r?.art?.fill) === true ? '' : String(r?.art?.fill)} stroke="rgba(22,38,96,.25)" strokeWidth="2"></path><path d={(r?.art?.shade) == null || (r?.art?.shade) === false ? undefined : (r?.art?.shade) === true ? '' : String(r?.art?.shade)} fill={(r?.art?.shadeCol) == null || (r?.art?.shadeCol) === false ? undefined : (r?.art?.shadeCol) === true ? '' : String(r?.art?.shadeCol)}></path></svg></>) : null}{Boolean(r?.noArt) ? (<><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(r?.d) == null || (r?.d) === false ? undefined : (r?.d) === true ? '' : String(r?.d)}></path></svg></>) : null}</span><span style={dcStyle("min-width:0;display:flex;flex-direction:column;gap:2px")}><span style={dcStyle("font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{dcStr(r?.name)}</span><span className="num" style={dcStyle("font-size:12px;color:#5B6585;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{dcStr(r?.sub)}</span>{Boolean(r?.hasFlag) ? (<><span style={dcStyle(("align-self:flex-start;height:22px;padding:0 8px;border-radius:999px;background:" + dcStr(r?.flagBg) + ";color:" + dcStr(r?.flagFg) + ";font-size:12px;font-weight:700;display:inline-flex;align-items:center;white-space:nowrap"))}>{dcStr(r?.flag)}</span></>) : null}</span></button></span>{(r?.cells || []).map((x: any, $index: number) => (<React.Fragment key={$index}><span role="cell" style={dcStyle(("padding:8px 12px;min-width:0;text-align:" + dcStr(x?.al)))}>{Boolean(x?.isText) ? (<><span className="num" style={dcStyle(("display:block;font-size:" + dcStr(x?.fs) + "px;font-weight:" + dcStr(x?.fw) + ";color:" + dcStr(x?.fg) + ";white-space:nowrap;overflow:hidden;text-overflow:ellipsis"))}>{dcStr(x?.t)}</span>{Boolean(x?.hasSub) ? (<><span className="num" style={dcStyle(("display:block;font-size:12px;color:" + dcStr(x?.subFg) + ";white-space:nowrap"))}>{dcStr(x?.sub)}</span></>) : null}</>) : null}{Boolean(x?.isSw) ? (<><span style={dcStyle("display:flex;gap:4px;flex-wrap:wrap")} aria-label={(x?.aria) == null || (x?.aria) === false ? undefined : (x?.aria) === true ? '' : String(x?.aria)}>{(x?.sw || []).map((w: any, $index: number) => (<React.Fragment key={$index}><span style={dcStyle(("width:18px;height:18px;border-radius:999px;background:" + dcStr(w?.c) + ";box-shadow:inset 0 0 0 1px rgba(22,38,96,.2)"))}></span></React.Fragment>))}</span></>) : null}{Boolean(x?.isRun) ? (<><span className="orba-size-run" role="img" aria-label={(x?.aria) == null || (x?.aria) === false ? undefined : (x?.aria) === true ? '' : String(x?.aria)} style={dcStyle("display:flex;gap:3px")}>{(x?.run || []).map((z: any, $index: number) => (<React.Fragment key={$index}><span style={dcStyle(("flex:1;min-width:0;max-width:44px;height:42px;border-radius:9px;background:" + dcStr(z?.bg) + ";color:" + dcStr(z?.fg) + ";display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:" + dcStr(z?.ring)))}><span className="num" style={dcStyle("font-size:12px;line-height:1.1;opacity:.8")}>{dcStr(z?.s)}</span><span className="num" style={dcStyle("font-size:14px;font-weight:700;line-height:1.2")}>{dcStr(z?.n)}</span></span></React.Fragment>))}</span></>) : null}{Boolean(x?.isChip) ? (<><span style={dcStyle("display:inline-flex;flex-direction:column;gap:2px;align-items:flex-start")}><span className="num" style={dcStyle(("height:24px;padding:0 9px;border-radius:999px;background:" + dcStr(x?.bg) + ";color:" + dcStr(x?.fg) + ";font-size:13px;font-weight:700;display:inline-flex;align-items:center;white-space:nowrap"))}>{dcStr(x?.t)}</span><span className="num" style={dcStyle("font-size:12px;color:#5B6585;white-space:nowrap")}>{dcStr(x?.sub)}</span></span></>) : null}</span></React.Fragment>))}</div></React.Fragment>))}{Boolean(v?.noRows) ? (<><div style={dcStyle("padding:28px 18px;font-size:15px;color:#5B6585")}>{"Nothing here. Try another tab or search."}</div></>) : null}</div><p style={dcStyle("margin:12px 2px 0;font-size:13px;line-height:1.5;color:#5B6585")}>{dcStr(v?.legend)}</p></main></>) : null}{Boolean(v?.sheetOpen) ? (<><div style={dcStyle("position:absolute;inset:0;z-index:20;display:flex;justify-content:flex-end;animation:zfade .15s ease-out")}><button aria-label="Close" tabIndex={-1} onClick={(typeof (v?.closeSheet) === 'function' ? (v?.closeSheet) : undefined) as any} style={dcStyle("position:absolute;inset:0;border:0;background:rgba(12,20,50,.35)")}></button><aside role="dialog" aria-modal="true" aria-labelledby="inv-st" style={dcStyle(("position:relative;width:" + dcStr(v?.sheetW) + "px;max-width:100%;height:100%;background:#ffffff;box-shadow:-18px 0 48px rgba(12,20,50,.2);display:flex;flex-direction:column"))}><div style={dcStyle("flex:none;display:flex;align-items:center;gap:12px;padding:16px 18px 12px;border-bottom:1px solid #F6F0E7")}>{Boolean(v?.sh?.hasThumb) ? (<><span style={dcStyle(("width:60px;height:60px;flex:none;border-radius:14px;background:" + dcStr(v?.sh?.tint) + ";color:" + dcStr(v?.sh?.tfg) + ";display:flex;align-items:center;justify-content:center;overflow:hidden"))}>{Boolean(v?.sh?.hasArt) ? (<><svg width="52" height="52" viewBox="0 0 120 120" aria-hidden="true"><path d={(v?.sh?.art?.body) == null || (v?.sh?.art?.body) === false ? undefined : (v?.sh?.art?.body) === true ? '' : String(v?.sh?.art?.body)} fill={(v?.sh?.art?.fill) == null || (v?.sh?.art?.fill) === false ? undefined : (v?.sh?.art?.fill) === true ? '' : String(v?.sh?.art?.fill)} stroke="rgba(22,38,96,.25)" strokeWidth="2"></path><path d={(v?.sh?.art?.shade) == null || (v?.sh?.art?.shade) === false ? undefined : (v?.sh?.art?.shade) === true ? '' : String(v?.sh?.art?.shade)} fill={(v?.sh?.art?.shadeCol) == null || (v?.sh?.art?.shadeCol) === false ? undefined : (v?.sh?.art?.shadeCol) === true ? '' : String(v?.sh?.art?.shadeCol)}></path></svg></>) : null}{Boolean(v?.sh?.noArt) ? (<><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.sh?.d) == null || (v?.sh?.d) === false ? undefined : (v?.sh?.d) === true ? '' : String(v?.sh?.d)}></path></svg></>) : null}</span></>) : null}<span style={dcStyle("flex:1;min-width:0;display:flex;flex-direction:column;gap:2px")}><h2 id="inv-st" style={dcStyle("margin:0;font-family:Outfit,sans-serif;font-size:20px;font-weight:700;line-height:1.2")}>{dcStr(v?.sh?.title)}</h2><span className="num" style={dcStyle("font-size:13px;color:#5B6585")}>{dcStr(v?.sh?.sub)}</span></span><button onClick={(typeof (v?.closeSheet) === 'function' ? (v?.closeSheet) : undefined) as any} aria-label="Close" style={dcStyle("width:44px;height:44px;flex:none;border:0;border-radius:999px;background:#F6F0E7;display:flex;align-items:center;justify-content:center")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d={(v?.ic?.x) == null || (v?.ic?.x) === false ? undefined : (v?.ic?.x) === true ? '' : String(v?.ic?.x)}></path></svg></button></div><div style={dcStyle("flex:1;min-height:0;overflow:auto;padding:14px 18px;display:flex;flex-direction:column;gap:14px")}>{Boolean(v?.shFwItem) ? (<><div style={dcStyle("display:grid;grid-template-columns:repeat(3,1fr);gap:8px")}>{(v?.fw?.stats || []).map((k: any, $index: number) => (<React.Fragment key={$index}><span style={dcStyle("padding:10px 12px;border-radius:12px;background:#F8F2E9;display:flex;flex-direction:column;gap:2px")}><span style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(k?.k)}</span><span className="num" style={dcStyle("font-size:17px;font-weight:700")}>{dcStr(k?.v)}</span></span></React.Fragment>))}</div>{Boolean(v?.canChange) ? (<><div style={dcStyle("display:flex;gap:8px;flex-wrap:wrap")}><button className="bs" onClick={(typeof (v?.openEdit) === 'function' ? (v?.openEdit) : undefined) as any} style={dcStyle("height:44px;padding:0 12px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.edit) == null || (v?.ic?.edit) === false ? undefined : (v?.ic?.edit) === true ? '' : String(v?.ic?.edit)}></path></svg>{"Edit sizes and colours"}</button><button className="bs" onClick={(typeof (v?.toBranch) === 'function' ? (v?.toBranch) : undefined) as any} style={dcStyle("height:44px;padding:0 12px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.truck) == null || (v?.ic?.truck) === false ? undefined : (v?.ic?.truck) === true ? '' : String(v?.ic?.truck)}></path></svg>{"Move pairs to a branch"}</button></div></>) : null}{Boolean(v?.fw?.hasGap) ? (<><p style={dcStyle("margin:0;display:flex;gap:8px;padding:10px 12px;border-radius:12px;background:#FDF0EF;color:#B42318;font-size:13px;line-height:1.45")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={dcStyle("flex:none;margin-top:1px")}><path d={(v?.ic?.warn) == null || (v?.ic?.warn) === false ? undefined : (v?.ic?.warn) === true ? '' : String(v?.ic?.warn)}></path></svg><span>{dcStr(v?.fw?.gap)}</span></p></>) : null}{(v?.fw?.colours || []).map((c: any, $index: number) => (<React.Fragment key={$index}><section style={dcStyle("display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #E9E1D5;border-radius:14px")}><div style={dcStyle("display:flex;align-items:center;gap:8px")}><span style={dcStyle(("width:18px;height:18px;border-radius:999px;background:" + dcStr(c?.sw) + ";box-shadow:inset 0 0 0 1px rgba(22,38,96,.2)"))}></span><h3 style={dcStyle("margin:0;flex:1;font-size:15px;font-weight:700")}>{dcStr(c?.name)}</h3><span className="num" style={dcStyle("font-size:13px;font-weight:700")}>{dcStr(c?.total)}</span></div><span role="img" aria-label={(c?.aria) == null || (c?.aria) === false ? undefined : (c?.aria) === true ? '' : String(c?.aria)} style={dcStyle("display:flex;flex-wrap:wrap;gap:4px")}>{(c?.run || []).map((z: any, $index: number) => (<React.Fragment key={$index}><span style={dcStyle(("flex:1 1 42px;min-width:42px;height:52px;border-radius:10px;background:" + dcStr(z?.bg) + ";color:" + dcStr(z?.fg) + ";display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:" + dcStr(z?.ring)))}><span className="num" style={dcStyle("font-size:12px;opacity:.8")}>{dcStr(z?.s)}</span><span className="num" style={dcStyle("font-size:17px;font-weight:700")}>{dcStr(z?.n)}</span></span></React.Fragment>))}</span></section></React.Fragment>))}<section aria-label="Sold in 30 days by size" style={dcStyle("display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:14px;background:#F8F2E9")}><div style={dcStyle("display:flex;align-items:baseline;gap:8px")}><h3 style={dcStyle("margin:0;flex:1;font-size:14px;font-weight:700")}>{dcStr(v?.fw?.salesTitle)}</h3><span style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(v?.fw?.best)}</span></div><span role="img" aria-label={(v?.fw?.soldAria) == null || (v?.fw?.soldAria) === false ? undefined : (v?.fw?.soldAria) === true ? '' : String(v?.fw?.soldAria)} style={dcStyle("display:flex;gap:4px;align-items:flex-end;height:64px")}>{(v?.fw?.sold || []).map((z: any, $index: number) => (<React.Fragment key={$index}><span style={dcStyle("flex:1;display:flex;flex-direction:column;align-items:center;gap:2px")}><span className="num" style={dcStyle("font-size:12px;font-weight:700")}>{dcStr(z?.n)}</span><span style={dcStyle(("width:100%;height:" + dcStr(z?.h) + "px;border-radius:4px;background:" + dcStr(z?.c)))}></span><span className="num" style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(z?.s)}</span></span></React.Fragment>))}</span></section><p style={dcStyle("margin:0;font-size:12px;line-height:1.45;color:#5B6585")}>{"Core sizes are outlined. They sell most, so a gap there costs sales first. Each size and colour has its own variant barcode. Print one label per pair as needed."}</p></>) : null}{Boolean(v?.shPhItem) ? (<><div style={dcStyle("display:grid;grid-template-columns:repeat(3,1fr);gap:8px")}>{(v?.ph?.stats || []).map((k: any, $index: number) => (<React.Fragment key={$index}><span style={dcStyle("padding:10px 12px;border-radius:12px;background:#F8F2E9;display:flex;flex-direction:column;gap:2px")}><span style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(k?.k)}</span><span className="num" style={dcStyle("font-size:17px;font-weight:700")}>{dcStr(k?.v)}</span></span></React.Fragment>))}</div><div role="table" aria-label="Batches" style={dcStyle("border:1px solid #E9E1D5;border-radius:14px;overflow:hidden")}><div role="row" style={dcStyle("display:grid;grid-template-columns:1.1fr 1fr .7fr 1.3fr;background:#F8F2E9;border-bottom:1px solid #E9E1D5")}>{(v?.ph?.head || []).map((h: any, $index: number) => (<React.Fragment key={$index}><span role="columnheader" style={dcStyle("padding:8px 10px;font-size:12px;font-weight:700;color:#5B6585")}>{dcStr(h?.t)}</span></React.Fragment>))}</div>{(v?.ph?.batches || []).map((b: any, $index: number) => (<React.Fragment key={$index}><div role="row" style={dcStyle(("display:grid;grid-template-columns:1.1fr 1fr .7fr 1.3fr;align-items:center;border-bottom:1px solid #F6F0E7;min-height:50px;background:" + dcStr(b?.bg)))}><span role="cell" className="mono" style={dcStyle("padding:6px 10px;font-size:14px;font-weight:600")}>{dcStr(b?.no)}</span><span role="cell" className="num" style={dcStyle("padding:6px 10px;font-size:14px")}>{dcStr(b?.exp)}</span><span role="cell" className="num" style={dcStyle("padding:6px 10px;font-size:14px;font-weight:700")}>{dcStr(b?.packs)}</span><span role="cell" style={dcStyle("padding:6px 10px")}><span style={dcStyle(("height:24px;padding:0 9px;border-radius:999px;background:" + dcStr(b?.cBg) + ";color:" + dcStr(b?.cFg) + ";font-size:12px;font-weight:700;display:inline-flex;align-items:center;white-space:nowrap"))}>{dcStr(b?.state)}</span></span></div></React.Fragment>))}</div><p style={dcStyle("margin:0;display:flex;gap:8px;padding:10px 12px;border-radius:12px;background:#EAF2FD;color:#24398A;font-size:13px;line-height:1.45")}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={dcStyle("flex:none;margin-top:1px")}><path d={(v?.ic?.info) == null || (v?.ic?.info) === false ? undefined : (v?.ic?.info) === true ? '' : String(v?.ic?.info)}></path></svg><span>{dcStr(v?.ph?.note)}</span></p></>) : null}{Boolean(v?.shFwEdit) ? (<><section aria-labelledby="inv-ec" style={dcStyle("display:flex;flex-direction:column;gap:8px")}><h3 id="inv-ec" style={dcStyle("margin:0;font-size:15px;font-weight:700")}>{"Colours"}</h3><div style={dcStyle("display:flex;flex-direction:column;border:1px solid #E9E1D5;border-radius:14px;overflow:hidden")}>{(v?.ed?.cols || []).map((c: any, $index: number) => (<React.Fragment key={$index}><div style={dcStyle("display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-bottom:1px solid #F6F0E7;min-height:52px")}><span style={dcStyle(("width:20px;height:20px;border-radius:999px;background:" + dcStr(c?.sw) + ";box-shadow:inset 0 0 0 1px rgba(22,38,96,.2)"))}></span><span style={dcStyle("flex:1;display:flex;flex-direction:column")}><span style={dcStyle("font-size:14px;font-weight:700")}>{dcStr(c?.name)}</span><span className="num" style={dcStyle(("font-size:12px;color:" + dcStr(c?.subFg)))}>{dcStr(c?.sub)}</span></span><button onClick={(typeof (c?.remove) === 'function' ? (c?.remove) : undefined) as any} disabled={Boolean(c?.off)} aria-label={(c?.aria) == null || (c?.aria) === false ? undefined : (c?.aria) === true ? '' : String(c?.aria)} style={dcStyle(("width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:" + dcStr(c?.fg) + ";display:flex;align-items:center;justify-content:center"))}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.trash) == null || (v?.ic?.trash) === false ? undefined : (v?.ic?.trash) === true ? '' : String(v?.ic?.trash)}></path></svg></button></div></React.Fragment>))}</div><span style={dcStyle("font-size:12px;color:#5B6585")}>{"Add a colour"}</span><div role="group" aria-label="Add a colour" style={dcStyle("display:flex;gap:6px;flex-wrap:wrap")}>{(v?.ed?.add || []).map((c: any, $index: number) => (<React.Fragment key={$index}><button className="opt" onClick={(typeof (c?.pick) === 'function' ? (c?.pick) : undefined) as any} aria-label={(c?.aria) == null || (c?.aria) === false ? undefined : (c?.aria) === true ? '' : String(c?.aria)} style={dcStyle("height:40px;padding:0 12px 0 8px;border:1px solid #D9CFC0;border-radius:999px;background:#ffffff;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600")}><span style={dcStyle(("width:18px;height:18px;border-radius:999px;background:" + dcStr(c?.sw) + ";box-shadow:inset 0 0 0 1px rgba(22,38,96,.2)"))}></span>{("+ " + dcStr(c?.name))}</button></React.Fragment>))}</div></section><section aria-labelledby="inv-es" style={dcStyle("display:flex;flex-direction:column;gap:8px")}><h3 id="inv-es" style={dcStyle("margin:0;font-size:15px;font-weight:700")}>{"Sizes"}</h3><div style={dcStyle("display:flex;gap:6px;flex-wrap:wrap;align-items:center")}>{(v?.ed?.sizes || []).map((z: any, $index: number) => (<React.Fragment key={$index}><span className="num" style={dcStyle(("height:44px;padding:0 4px 0 12px;border-radius:12px;border:2px solid " + dcStr(z?.bd) + ";background:" + dcStr(z?.bg) + ";display:inline-flex;align-items:center;gap:2px;font-size:15px;font-weight:700"))}>{dcStr(z?.s)}<button onClick={(typeof (z?.remove) === 'function' ? (z?.remove) : undefined) as any} disabled={Boolean(z?.off)} aria-label={(z?.aria) == null || (z?.aria) === false ? undefined : (z?.aria) === true ? '' : String(z?.aria)} style={dcStyle(("width:30px;height:30px;border:0;border-radius:999px;background:transparent;color:" + dcStr(z?.fg) + ";display:flex;align-items:center;justify-content:center"))}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d={(v?.ic?.x) == null || (v?.ic?.x) === false ? undefined : (v?.ic?.x) === true ? '' : String(v?.ic?.x)}></path></svg></button></span></React.Fragment>))}<span className={("field " + dcStr(v?.ed?.szCls))} style={dcStyle("height:44px;display:inline-flex;align-items:center;border:1px dashed #8A8276;border-radius:12px;padding:0 4px 0 12px")}><label htmlFor="inv-asz" className="sr">{"Add a size"}</label><input id="inv-asz" inputMode="decimal" autoComplete="off" value={dcStr(v?.ed?.szIn)} onChange={(typeof (v?.ed?.onSzIn) === 'function' ? (v?.ed?.onSzIn) : undefined) as any} placeholder="Add size" className="num" style={dcStyle("width:76px;border:0;outline:0;background:transparent;font-size:15px;font-weight:700")} /><button onClick={(typeof (v?.ed?.addSize) === 'function' ? (v?.ed?.addSize) : undefined) as any} disabled={Boolean(v?.ed?.szOff)} aria-label="Add this size" style={dcStyle("width:34px;height:34px;border:0;border-radius:9px;background:#162660;color:#ffffff;display:flex;align-items:center;justify-content:center")}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d={(v?.ic?.plus) == null || (v?.ic?.plus) === false ? undefined : (v?.ic?.plus) === true ? '' : String(v?.ic?.plus)}></path></svg></button></span></div><span style={dcStyle("font-size:12px;line-height:1.45;color:#5B6585")}>{dcStr(v?.ed?.note)}</span></section></>) : null}{Boolean(v?.shFwAdj) ? (<><div style={dcStyle("display:flex;flex-direction:column;gap:6px")}><span id="inv-ac" style={dcStyle("font-size:13px;font-weight:600;color:#454F70")}>{"Colour"}</span><div role="radiogroup" aria-labelledby="inv-ac" style={dcStyle("display:flex;gap:6px;flex-wrap:wrap")}>{(v?.aj?.colours || []).map((c: any, $index: number) => (<React.Fragment key={$index}><button className="opt" role="radio" aria-checked={(c?.on) == null || (c?.on) === false ? undefined : (c?.on) === true ? '' : String(c?.on)} onClick={(typeof (c?.pick) === 'function' ? (c?.pick) : undefined) as any} style={dcStyle(("height:44px;padding:0 14px 0 10px;border:" + dcStr(c?.border) + ";border-radius:999px;background:" + dcStr(c?.bg) + ";font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px"))}><span style={dcStyle(("width:18px;height:18px;border-radius:999px;background:" + dcStr(c?.sw) + ";box-shadow:inset 0 0 0 1px rgba(22,38,96,.2)"))}></span>{dcStr(c?.name)}</button></React.Fragment>))}</div></div><div style={dcStyle("display:flex;flex-direction:column;gap:6px")}><span id="inv-as" style={dcStyle("font-size:13px;font-weight:600;color:#454F70")}>{"Size"}</span><div role="radiogroup" aria-labelledby="inv-as" style={dcStyle("display:flex;gap:4px")}>{(v?.aj?.sizes || []).map((z: any, $index: number) => (<React.Fragment key={$index}><button role="radio" aria-checked={(z?.on) == null || (z?.on) === false ? undefined : (z?.on) === true ? '' : String(z?.on)} aria-label={(z?.aria) == null || (z?.aria) === false ? undefined : (z?.aria) === true ? '' : String(z?.aria)} onClick={(typeof (z?.pick) === 'function' ? (z?.pick) : undefined) as any} style={dcStyle(("flex:1;min-width:0;height:52px;border:" + dcStr(z?.border) + ";border-radius:10px;background:" + dcStr(z?.bg) + ";display:flex;flex-direction:column;align-items:center;justify-content:center"))}><span className="num" style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(z?.s)}</span><span className="num" style={dcStyle("font-size:16px;font-weight:700")}>{dcStr(z?.n)}</span></button></React.Fragment>))}</div></div><div style={dcStyle("display:flex;flex-direction:column;gap:6px")}><span id="inv-ar" style={dcStyle("font-size:13px;font-weight:600;color:#454F70")}>{"What happened?"}</span><div role="radiogroup" aria-labelledby="inv-ar" style={dcStyle("display:flex;flex-direction:column;gap:6px")}>{(v?.aj?.reasons || []).map((r: any, $index: number) => (<React.Fragment key={$index}><button role="radio" aria-checked={(r?.on) == null || (r?.on) === false ? undefined : (r?.on) === true ? '' : String(r?.on)} onClick={(typeof (r?.pick) === 'function' ? (r?.pick) : undefined) as any} style={dcStyle(("min-height:52px;padding:6px 12px;border:" + dcStr(r?.border) + ";border-radius:12px;background:" + dcStr(r?.bg) + ";display:flex;align-items:center;gap:10px;text-align:left"))}><span className="num" style={dcStyle(("width:34px;height:28px;flex:none;border-radius:9px;background:" + dcStr(r?.tagBg) + ";color:" + dcStr(r?.tagFg) + ";font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center"))}>{dcStr(r?.tag)}</span><span style={dcStyle("display:flex;flex-direction:column;gap:1px")}><span style={dcStyle("font-size:14px;font-weight:700")}>{dcStr(r?.label)}</span><span style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(r?.sub)}</span></span></button></React.Fragment>))}</div></div></>) : null}{Boolean(v?.showOi2Receipt) ? (<><section style={dcStyle("background:#E8F6EE;border:1px solid #C8E6D2;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px")}><b>{dcStr(v?.oi2ReceiptTitle)}</b><span style={dcStyle("font-size:13px")}>{dcStr(v?.oi2ReceiptDetail)}</span>{(v?.oi2ReceiptLines || []).map((v: any, $index: number) => (<React.Fragment key={$index}><span className="num" style={dcStyle("font-size:12px;overflow-wrap:anywhere")}>{dcStr(v?.text)}</span></React.Fragment>))}<span style={dcStyle("font-size:12px")}>{"Training receipt · supplier journal posted for costed purchases; physical print not dispatched."}</span><button className="bs" onClick={(typeof (v?.oi2ReviewLabels) === 'function' ? (v?.oi2ReviewLabels) : undefined) as any} style={dcStyle("height:44px;border:1px solid #D9CFC0;border-radius:12px;background:#fff;font-weight:600")}>{"Review label quantities"}</button>{Boolean(v?.oi2ReviewOpen) ? (<><span style={dcStyle("font-size:13px")}>{dcStr(v?.oi2ReviewText)}</span></>) : null}</section></>) : null}{Boolean(v?.shFwRecv) ? (<><div style={dcStyle("display:flex;flex-direction:column;gap:6px")}><span id="inv-rc" style={dcStyle("font-size:13px;font-weight:600;color:#454F70")}>{"Colour"}</span><div role="radiogroup" aria-labelledby="inv-rc" style={dcStyle("display:flex;gap:6px;flex-wrap:wrap")}>{(v?.rv?.colours || []).map((c: any, $index: number) => (<React.Fragment key={$index}><button className="opt" role="radio" aria-checked={(c?.on) == null || (c?.on) === false ? undefined : (c?.on) === true ? '' : String(c?.on)} onClick={(typeof (c?.pick) === 'function' ? (c?.pick) : undefined) as any} style={dcStyle(("height:44px;padding:0 14px 0 10px;border:" + dcStr(c?.border) + ";border-radius:999px;background:" + dcStr(c?.bg) + ";font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px"))}><span style={dcStyle(("width:18px;height:18px;border-radius:999px;background:" + dcStr(c?.sw) + ";box-shadow:inset 0 0 0 1px rgba(22,38,96,.2)"))}></span>{dcStr(c?.name)}</button></React.Fragment>))}</div></div><div style={dcStyle("display:flex;flex-direction:column;gap:6px")}><span id="inv-cv" style={dcStyle("font-size:13px;font-weight:600;color:#454F70")}>{"Fill by carton"}</span><div role="group" aria-labelledby="inv-cv" style={dcStyle("display:flex;flex-direction:column;gap:6px")}>{(v?.rv?.curves || []).map((v: any, $index: number) => (<React.Fragment key={$index}><button className="bs" onClick={(typeof (v?.pick) === 'function' ? (v?.pick) : undefined) as any} style={dcStyle("min-height:52px;padding:6px 12px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;display:flex;align-items:center;gap:10px;text-align:left")}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.box) == null || (v?.ic?.box) === false ? undefined : (v?.ic?.box) === true ? '' : String(v?.ic?.box)}></path></svg><span style={dcStyle("flex:1;display:flex;flex-direction:column;gap:1px")}><span style={dcStyle("font-size:14px;font-weight:700")}>{dcStr(v?.label)}</span><span className="num" style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(v?.sub)}</span></span></button></React.Fragment>))}</div></div><div role="table" aria-label="Pairs per size" style={dcStyle("display:flex;gap:4px")}>{(v?.rv?.sizes || []).map((z: any, $index: number) => (<React.Fragment key={$index}><span role="cell" style={dcStyle("flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;align-items:center")}><span className="num" style={dcStyle("font-size:13px;font-weight:700;color:#454F70")}>{dcStr(z?.s)}</span><span className="field" style={dcStyle("width:100%;height:46px;display:flex;align-items:center;border:1px solid #8A8276;border-radius:10px")}><input size={2} aria-label={(z?.aria) == null || (z?.aria) === false ? undefined : (z?.aria) === true ? '' : String(z?.aria)} inputMode="numeric" autoComplete="off" value={dcStr(z?.v)} onChange={(typeof (z?.onV) === 'function' ? (z?.onV) : undefined) as any} className="num" style={dcStyle("width:100%;min-width:0;border:0;outline:0;background:transparent;font-size:16px;font-weight:700;text-align:center")} /></span><span className="num" style={dcStyle("font-size:12px;color:#5B6585")}>{("now " + dcStr(z?.now))}</span></span></React.Fragment>))}</div><p style={dcStyle("margin:0;font-size:12px;line-height:1.45;color:#5B6585")}>{"Quantities stay when switching colours. Suggested carton mixes must match the actual delivery."}</p><section style={dcStyle("padding:12px;border:1px solid #E9E1D5;border-radius:14px;display:flex;flex-direction:column;gap:8px;background:#F8F2E9")}><b style={dcStyle("font-size:14px")}>{"Purchase details · local preview"}</b><label style={dcStyle("font-size:13px;font-weight:600")}>{"Supplier"}<input aria-label="Purchase supplier" value={dcStr(v?.rv?.supplier)} onChange={(typeof (v?.rv?.onSupplier) === 'function' ? (v?.rv?.onSupplier) : undefined) as any} maxLength={80} style={dcStyle("display:block;width:100%;height:42px;border:1px solid #D9CFC0;border-radius:10px;padding:0 10px;background:white")} /></label><label style={dcStyle("font-size:13px;font-weight:600")}>{"Supplier invoice"}<input aria-label="Supplier invoice" value={dcStr(v?.rv?.invoice)} onChange={(typeof (v?.rv?.onInvoice) === 'function' ? (v?.rv?.onInvoice) : undefined) as any} maxLength={60} style={dcStyle("display:block;width:100%;height:42px;border:1px solid #D9CFC0;border-radius:10px;padding:0 10px;background:white")} /></label>{Boolean(v?.owner) ? (<><div style={dcStyle("display:grid;grid-template-columns:1fr 1fr;gap:8px")}><label style={dcStyle("font-size:13px;font-weight:600")}>{"Cost per pair (Rs)"}<input aria-label="Purchase cost per pair" inputMode="decimal" value={dcStr(v?.rv?.cost)} onChange={(typeof (v?.rv?.onCost) === 'function' ? (v?.rv?.onCost) : undefined) as any} style={dcStyle("display:block;width:100%;height:42px;border:1px solid #D9CFC0;border-radius:10px;padding:0 10px;background:white")} /></label><label style={dcStyle("font-size:13px;font-weight:600")}>{"Paid (Rs)"}<input aria-label="Purchase paid" inputMode="decimal" value={dcStr(v?.rv?.paid)} onChange={(typeof (v?.rv?.onPaid) === 'function' ? (v?.rv?.onPaid) : undefined) as any} style={dcStyle("display:block;width:100%;height:42px;border:1px solid #D9CFC0;border-radius:10px;padding:0 10px;background:white")} /></label></div><label style={dcStyle("font-size:13px;font-weight:600")}>{"Payment method"}<div style={dcStyle("display:flex;gap:8px")}><button type="button" aria-pressed={(v?.rv?.cashOn) == null || (v?.rv?.cashOn) === false ? undefined : (v?.rv?.cashOn) === true ? '' : String(v?.rv?.cashOn)} onClick={(typeof (v?.rv?.cashPick) === 'function' ? (v?.rv?.cashPick) : undefined) as any} style={dcStyle(("flex:1;padding:10px;border:1px solid #D9CFC0;border-radius:10px;background:" + dcStr(v?.rv?.cashBg)))}>{"Cash"}</button><button type="button" aria-pressed={(v?.rv?.bankOn) == null || (v?.rv?.bankOn) === false ? undefined : (v?.rv?.bankOn) === true ? '' : String(v?.rv?.bankOn)} onClick={(typeof (v?.rv?.bankPick) === 'function' ? (v?.rv?.bankPick) : undefined) as any} style={dcStyle(("flex:1;padding:10px;border:1px solid #D9CFC0;border-radius:10px;background:" + dcStr(v?.rv?.bankBg)))}>{"Bank"}</button></div></label><b style={dcStyle("font-size:13px")}>{dcStr(v?.rv?.money)}</b></>) : null}<label style={dcStyle("display:flex;align-items:center;gap:8px;font-size:13px")}><input type="checkbox" checked={Boolean(v?.rv?.tagged)} onChange={(typeof (v?.rv?.onTagged) === 'function' ? (v?.rv?.onTagged) : undefined) as any} />{" All pairs already have valid labels"}</label><span style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(v?.rv?.validation)}</span></section></>) : null}{Boolean(v?.shPhRecv) ? (<>{(v?.rp?.fields || []).map((f: any, $index: number) => (<React.Fragment key={$index}><div style={dcStyle("display:flex;flex-direction:column;gap:6px")}><label htmlFor={(f?.id) == null || (f?.id) === false ? undefined : (f?.id) === true ? '' : String(f?.id)} style={dcStyle("font-size:13px;font-weight:600;color:#454F70")}>{dcStr(f?.label)}</label><div className={("field " + dcStr(f?.cls))} style={dcStyle("height:50px;display:flex;align-items:center;gap:6px;border:1px solid #8A8276;border-radius:12px;padding:0 12px")}>{Boolean(f?.rs) ? (<><span style={dcStyle("font-weight:600;color:#5B6585")}>{"Rs"}</span></>) : null}<input id={(f?.id) == null || (f?.id) === false ? undefined : (f?.id) === true ? '' : String(f?.id)} type={(f?.type) == null || (f?.type) === false ? undefined : (f?.type) === true ? '' : String(f?.type)} inputMode={(f?.mode) == null || (f?.mode) === false ? undefined : (f?.mode) === true ? '' : String(f?.mode)} autoComplete="off" value={dcStr(f?.v)} onChange={(typeof (f?.onV) === 'function' ? (f?.onV) : undefined) as any} placeholder={(f?.ph) == null || (f?.ph) === false ? undefined : (f?.ph) === true ? '' : String(f?.ph)} className={(f?.num) == null || (f?.num) === false ? undefined : (f?.num) === true ? '' : String(f?.num)} style={dcStyle("flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:16px;font-weight:600")} /></div>{Boolean(f?.hasMsg) ? (<><span style={dcStyle(("font-size:12px;color:" + dcStr(f?.msgFg)))}>{dcStr(f?.msg)}</span></>) : null}</div></React.Fragment>))}</>) : null}{Boolean(v?.shInsight) ? (<><p style={dcStyle("margin:0;font-size:14px;line-height:1.5;color:#454F70")}>{dcStr(v?.il?.intro)}</p><div style={dcStyle("display:flex;flex-direction:column;border:1px solid #E9E1D5;border-radius:14px;overflow:hidden")}>{(v?.il?.rows || []).map((r: any, $index: number) => (<React.Fragment key={$index}><label style={dcStyle("display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid #F6F0E7;min-height:60px;cursor:pointer")}><input type="checkbox" checked={Boolean(r?.on)} onChange={(typeof (r?.toggle) === 'function' ? (r?.toggle) : undefined) as any} style={dcStyle("width:20px;height:20px;accent-color:#162660")} /><span style={dcStyle("flex:1;min-width:0;display:flex;flex-direction:column;gap:2px")}><span style={dcStyle("font-size:14px;font-weight:700")}>{dcStr(r?.t)}</span><span className="num" style={dcStyle("font-size:12px;color:#5B6585")}>{dcStr(r?.sub)}</span></span><span className="num" style={dcStyle(("font-size:14px;font-weight:700;color:" + dcStr(r?.fg) + ";white-space:nowrap"))}>{dcStr(r?.v)}</span></label></React.Fragment>))}</div><span className="num" style={dcStyle("font-size:13px;color:#5B6585")}>{dcStr(v?.il?.note)}</span></>) : null}</div><div style={dcStyle("flex:none;display:flex;flex-direction:column;gap:8px;padding:12px 18px 16px;border-top:1px solid #E9E1D5")}>{Boolean(v?.sh?.hasHint) ? (<><span className="num" role="status" style={dcStyle(("font-size:13px;font-weight:600;color:" + dcStr(v?.sh?.hintFg)))}>{dcStr(v?.sh?.hint)}</span></>) : null}<div style={dcStyle("display:flex;flex-wrap:wrap;gap:8px")}>{(v?.sh?.actions || []).map((a: any, $index: number) => (<React.Fragment key={$index}><button className={(a?.cls) == null || (a?.cls) === false ? undefined : (a?.cls) === true ? '' : String(a?.cls)} onClick={(typeof (a?.go) === 'function' ? (a?.go) : undefined) as any} disabled={Boolean(a?.off)} style={dcStyle(("flex:1 1 126px;min-width:0;min-height:46px;padding:8px 10px;border:" + dcStr(a?.bd) + ";border-radius:14px;background:" + dcStr(a?.bg) + ";color:" + dcStr(a?.fg) + ";font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;white-space:normal;line-height:1.2"))}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(a?.d) == null || (a?.d) === false ? undefined : (a?.d) === true ? '' : String(a?.d)}></path></svg>{dcStr(a?.label)}</button></React.Fragment>))}</div></div></aside></div></>) : null}{Boolean(v?.toastOn) ? (<><div role="status" style={dcStyle("position:absolute;left:0;right:0;bottom:92px;z-index:30;display:flex;justify-content:center;pointer-events:none")}><span style={dcStyle("min-height:48px;display:flex;align-items:center;padding:0 18px;border-radius:14px;background:#162660;color:#ffffff;font-size:14px;box-shadow:0 12px 28px rgba(12,20,50,.28)")}>{dcStr(v?.toastText)}</span></div></>) : null}</div>
-      </>
-    );
-  }
+  const openOperationsTab = (
+    tab: 'adjust' | 'quarantine' | 'reservations' | 'count' | 'transfer' | 'history',
+    variantId: string | null = null
+  ) => {
+    setOpsInitialTab(tab);
+    setOpsVariantId(variantId);
+    setOpsModalOpen(true);
+  };
+
+  const openLabelsTab = (
+    tab: 'pending' | 'barcodes' | 'new_batch',
+    productId: string | null = null
+  ) => {
+    setLabelsInitialTab(tab);
+    setLabelsProductId(productId);
+    setLabelsModalOpen(true);
+  };
+
+  const openReceive = (productId: string | null = null, po: any = null) => {
+    setReceiveProductId(productId);
+    setReceivePO(po);
+    setReceiveModalOpen(true);
+  };
+
+  const pendingLabelsCount = Number(overview?.stats?.pendingLabelsCount || 0);
+  const archivedCount = Number(overview?.stats?.archivedProductsCount || 0);
+
+  // Stock Operations dropdown groups (matching M14 visual design)
+  const operationGroups = [
+    {
+      title: 'Purchasing',
+      actions: [
+        { label: 'Purchase orders & suppliers', run: () => setPurchasesModalOpen(true) },
+        { label: 'Receive stock', run: () => openReceive(null, null) },
+      ],
+    },
+    {
+      title: 'Stock control',
+      actions: [
+        { label: 'Adjust stock', run: () => openOperationsTab('adjust') },
+        { label: 'Stock count', run: () => openOperationsTab('count') },
+        { label: 'Damaged / quarantine', run: () => openOperationsTab('quarantine') },
+      ],
+    },
+    {
+      title: 'Stock movement',
+      actions: [
+        { label: 'Branches & transfers', run: () => openOperationsTab('transfer') },
+        { label: 'Reservations', run: () => openOperationsTab('reservations') },
+        { label: 'Stock history', run: () => openOperationsTab('history') },
+      ],
+    },
+    {
+      title: 'Merchandising',
+      actions: [
+        { label: 'Manage categories', run: () => setCategoriesModalOpen(true) },
+        { label: 'Barcodes & labels', run: () => openLabelsTab('barcodes') },
+      ],
+    },
+  ];
+
+  const closeDetailsMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const details = e.currentTarget.closest('details');
+    if (details) details.open = false;
+  };
+
+  return (
+    <div
+      style={{
+        width: preview ? `${W}px` : '100%',
+        height: preview ? `${H}px` : '100%',
+        position: 'relative',
+        overflow: 'hidden',
+        background: '#F1E4D1',
+        color: '#162660',
+        fontFamily: "Outfit,'Segoe UI',Roboto,system-ui,sans-serif",
+        fontSize: '15px',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {/* HEADER */}
+      <header
+        className="orba-stock-head"
+        style={{
+          flex: 'none',
+          display: 'flex',
+          alignItems: 'flex-end',
+          flexWrap: 'wrap',
+          gap: '8px',
+          padding: `12px ${padX}px 12px`,
+        }}
+      >
+        <span
+          style={{
+            flex: W < 600 ? '1 1 100%' : '1 1 220px',
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '2px',
+          }}
+        >
+          <span style={{ fontSize: '12px', color: '#5B6585', fontWeight: 600 }}>
+            {overview?.business?.name || authUser?.business?.name || 'ZYRO Retail POS'}
+            {overview?.branch?.name ? ` · ${overview.branch.name}` : ''}
+            {businessCategorySlugs.length > 0
+              ? ` · ${businessCategorySlugs
+                  .map((s) => (s === 'footwear' ? 'Footwear' : s === 'bags' ? 'Bags' : s))
+                  .join(' + ')}`
+              : ''}
+          </span>
+          <h1
+            style={{
+              margin: 0,
+              fontFamily: 'Outfit,sans-serif',
+              fontSize: '28px',
+              fontWeight: 700,
+              lineHeight: 1.15,
+            }}
+          >
+            Stock
+          </h1>
+        </span>
+
+        {branches.length > 1 && (
+          <select
+            aria-label="Active branch"
+            value={activeBranchId}
+            onChange={(e) => handleBranchChange(e.target.value)}
+            style={{
+              minHeight: '44px',
+              padding: '8px 12px',
+              borderRadius: '12px',
+              border: '1px solid #D9CFC0',
+              background: '#FFFFFF',
+              color: '#162660',
+              fontWeight: 600,
+              fontSize: '13px',
+            }}
+          >
+            {branches.map((br) => (
+              <option key={br.id} value={br.id}>
+                {br.name}
+                {br.isMain ? ' (Main)' : ''}
+              </option>
+            ))}
+          </select>
+        )}
+
+        {canWrite ? (
+          <button
+            type="button"
+            className="focus-add"
+            onClick={() => {
+              setAddModalType(defaultAddType);
+              setAddModalOpen(true);
+            }}
+          >
+            <Plus size={18} strokeWidth={2} />
+            <span>Add stock</span>
+          </button>
+        ) : (
+          <span
+            style={{
+              height: '36px',
+              padding: '0 12px',
+              borderRadius: '999px',
+              background: '#EAF2FD',
+              color: '#24398A',
+              fontSize: '13px',
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              alignSelf: 'center',
+            }}
+          >
+            <Lock size={14} />
+            View only · ask the owner or stockkeeper to change stock
+          </span>
+        )}
+      </header>
+
+      {/* SINGLE-ROW STOCK TOOLBAR: Receive Stock -> Archived Articles */}
+      <div
+        className="orba-stock-tools"
+        style={{
+          flex: 'none',
+          padding: `0 ${padX}px 10px`,
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: '6px',
+        }}
+      >
+        <div
+          className="orba-stock-primary"
+          aria-label="Stock actions"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '6px',
+            flex: '1 1 auto',
+          }}
+        >
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => openReceive(null, null)}
+              style={{
+                flex: 'none',
+                whiteSpace: 'nowrap',
+                minHeight: '42px',
+                padding: '8px 12px',
+                border: '1px solid #D9CFC0',
+                borderRadius: '10px',
+                background: '#FFFFFF',
+                color: '#162660',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Receive stock
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setPurchasesModalOpen(true)}
+            style={{
+              flex: 'none',
+              whiteSpace: 'nowrap',
+              minHeight: '42px',
+              padding: '8px 12px',
+              border: '1px solid #D9CFC0',
+              borderRadius: '10px',
+              background: '#FFFFFF',
+              color: '#162660',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Purchases
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openLabelsTab('barcodes')}
+            style={{
+              flex: 'none',
+              whiteSpace: 'nowrap',
+              minHeight: '42px',
+              padding: '8px 12px',
+              border: '1px solid #D9CFC0',
+              borderRadius: '10px',
+              background: '#FFFFFF',
+              color: '#162660',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Barcode & labels
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openLabelsTab('pending')}
+            style={{
+              flex: 'none',
+              whiteSpace: 'nowrap',
+              minHeight: '42px',
+              padding: '8px 12px',
+              border: pendingLabelsCount > 0 ? '1px solid #2E46A0' : '1px solid #D9CFC0',
+              borderRadius: '10px',
+              background: pendingLabelsCount > 0 ? '#EEF5FE' : '#FFFFFF',
+              color: '#162660',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Pending labels{pendingLabelsCount > 0 ? ` (${pendingLabelsCount})` : ''}
+          </button>
+
+          <details className="orba-more">
+            <summary>Stock operations</summary>
+            <div className="orba-action-grid">
+              {operationGroups.map((g) => (
+                <section key={g.title} className="focus-op-group">
+                  <b>{g.title}</b>
+                  {g.actions.map((a) => (
+                    <button
+                      key={a.label}
+                      type="button"
+                      onClick={(e) => {
+                        closeDetailsMenu(e);
+                        a.run();
+                      }}
+                    >
+                      {a.label}
+                    </button>
+                  ))}
+                </section>
+              ))}
+            </div>
+          </details>
+
+          <button
+            type="button"
+            aria-pressed={viewTab === 'catalogue'}
+            onClick={() => {
+              setViewTab('catalogue');
+              setStatusFilter('active');
+              setPage(1);
+            }}
+            style={{
+              flex: 'none',
+              whiteSpace: 'nowrap',
+              minHeight: '42px',
+              padding: '8px 12px',
+              border: viewTab === 'catalogue' ? '1px solid #162660' : '1px solid #D9CFC0',
+              borderRadius: '10px',
+              background: viewTab === 'catalogue' ? '#162660' : '#FFFFFF',
+              color: viewTab === 'catalogue' ? '#FFFFFF' : '#162660',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Catalogue
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={viewTab === 'matrix'}
+            onClick={() => {
+              setViewTab('matrix');
+              setStatusFilter('active');
+              setPage(1);
+            }}
+            style={{
+              flex: 'none',
+              whiteSpace: 'nowrap',
+              minHeight: '42px',
+              padding: '8px 12px',
+              border: viewTab === 'matrix' ? '1px solid #162660' : '1px solid #D9CFC0',
+              borderRadius: '10px',
+              background: viewTab === 'matrix' ? '#162660' : '#FFFFFF',
+              color: viewTab === 'matrix' ? '#FFFFFF' : '#162660',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Size matrix
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCategoriesModalOpen(true)}
+            style={{
+              flex: 'none',
+              whiteSpace: 'nowrap',
+              minHeight: '42px',
+              padding: '8px 12px',
+              border: '1px solid #D9CFC0',
+              borderRadius: '10px',
+              background: '#FFFFFF',
+              color: '#162660',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Categories
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={viewTab === 'archived'}
+            onClick={() => {
+              setViewTab(viewTab === 'archived' ? 'catalogue' : 'archived');
+              setStatusFilter(viewTab === 'archived' ? 'active' : 'archived');
+              setPage(1);
+            }}
+            style={{
+              flex: 'none',
+              whiteSpace: 'nowrap',
+              minHeight: '42px',
+              padding: '8px 12px',
+              border: viewTab === 'archived' ? '1px solid #162660' : '1px solid #D9CFC0',
+              borderRadius: '10px',
+              background: viewTab === 'archived' ? '#162660' : '#FFFFFF',
+              color: viewTab === 'archived' ? '#FFFFFF' : '#162660',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            Archived articles{archivedCount > 0 ? ` (${archivedCount})` : ''}
+          </button>
+        </div>
+      </div>
+
+      {/* MAIN SCROLLABLE CONTENT */}
+      <main
+        style={{
+          flex: 1,
+          minHeight: 0,
+          overflow: 'auto',
+          padding: `0 ${padX}px 24px`,
+          display: 'block',
+        }}
+      >
+        <div style={{ display: 'grid', gap: '10px', minWidth: 0 }}>
+          {/* Error Banner */}
+          {error && (
+            <div
+              role="alert"
+              style={{
+                background: '#FDF0EF',
+                border: '1px solid #F3C2BE',
+                color: '#B42318',
+                borderRadius: '12px',
+                padding: '12px 14px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                fontSize: '13px',
+                fontWeight: 600,
+              }}
+            >
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => refreshAll()}
+                style={{
+                  minHeight: '34px',
+                  padding: '4px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #B42318',
+                  background: '#FFFFFF',
+                  color: '#B42318',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {/* QUICK ADD PRODUCT BAR (Driven dynamically by business categories) */}
+          {canWrite && viewTab === 'catalogue' && (
+            <section className="simple-stock-quick" aria-label="Add product directly">
+              <div className="simple-quick-title">
+                <b>Add a product</b>
+                <span>Choose type once</span>
+              </div>
+              <div className="simple-stock-shortcuts">
+                {quickAddActions.map((a) => (
+                  <button
+                    key={a.type}
+                    type="button"
+                    onClick={() => {
+                      setAddModalType(a.type);
+                      setAddModalOpen(true);
+                    }}
+                  >
+                    <span className="simple-shortcut-icon" aria-hidden="true">
+                      {a.icon}
+                    </span>
+                    <span>{a.label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* SEARCH INPUT */}
+          <div className="orba-stock-search">
+            <label htmlFor="zyro-stock-search" style={{ fontSize: '13px', fontWeight: 700 }}>
+              Find article, variant or barcode
+            </label>
+            <div className="orba-stock-searchrow">
+              <Search size={18} className="df-icon" aria-hidden="true" />
+              <input
+                id="zyro-stock-search"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value.slice(0, 80))}
+                placeholder="Search by article name, SKU, colour, size or scan barcode"
+                style={{
+                  display: 'block',
+                  width: '100%',
+                  minHeight: '46px',
+                  background: '#FFFFFF',
+                  border: '1px solid #8A8276',
+                  borderRadius: '12px',
+                  padding: '10px',
+                  marginTop: '4px',
+                  color: '#162660',
+                }}
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="orba-stock-clear"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear stock search"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* LIVE OVERVIEW STAT CARDS */}
+          {viewTab !== 'archived' && (
+            <div
+              className="orba-stock-overview"
+              aria-label="Inventory totals"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,140px),1fr))',
+                gap: '8px',
+              }}
+            >
+              {statCards.map((st) => (
+                <div
+                  key={st.label}
+                  className="orba-stock-stat"
+                  style={{
+                    padding: '12px',
+                    background: '#FFFFFF',
+                    border: '1px solid #E9E1D5',
+                    borderRadius: '12px',
+                  }}
+                >
+                  <span style={{ fontSize: '12px', color: '#5B6585' }}>{st.label}</span>
+                  <div style={{ fontSize: '22px', fontWeight: 700 }}>
+                    {loading ? '—' : st.value.toLocaleString('en-US')}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* CATEGORY FILTER PILLS */}
+          {viewTab !== 'archived' && (
+            <div
+              className="focus-cats"
+              role="group"
+              aria-label="Catalogue category"
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}
+            >
+              {categoryPills.map((c) => {
+                const active = deptFilter === c.key;
+                return (
+                  <button
+                    key={c.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setDeptFilter(c.key);
+                      setPage(1);
+                    }}
+                    style={{
+                      minHeight: '40px',
+                      padding: '8px 14px',
+                      border: active ? '1px solid #162660' : '1px solid #D9CFC0',
+                      borderRadius: '999px',
+                      background: active ? '#162660' : '#FFFFFF',
+                      color: active ? '#FFFFFF' : '#162660',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* QUICK HEALTH FILTERS */}
+          {viewTab === 'catalogue' && (
+            <div className="focus-health" role="group" aria-label="Quick inventory filters">
+              {healthPills.slice(0, 4).map((hItem) => {
+                const active = healthFilter === hItem.key;
+                return (
+                  <button
+                    key={hItem.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setHealthFilter(hItem.key);
+                      setPage(1);
+                    }}
+                  >
+                    {hItem.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* ADVANCED FILTERS & SORTING */}
+          {viewTab === 'catalogue' && (
+            <details className="orba-filters" open={filterOpen}>
+              <summary
+                onClick={(e) => {
+                  e.preventDefault();
+                  setFilterOpen(!filterOpen);
+                }}
+              >
+                Stock health & sorting{hasActiveFilters ? ' · Active' : ''}
+              </summary>
+              <div className="sf-filters">
+                <label>
+                  Custom category
+                  <select
+                    aria-label="Filter by category"
+                    value={customCategoryId}
+                    onChange={(e) => {
+                      setCustomCategoryId(e.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="">All custom categories</option>
+                    {categoryOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Article status
+                  <select
+                    aria-label="Article status"
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value as 'active' | 'archived' | 'all');
+                      setPage(1);
+                    }}
+                  >
+                    <option value="active">Active only</option>
+                    <option value="archived">Archived only</option>
+                    <option value="all">All articles</option>
+                  </select>
+                </label>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Inventory health"
+                style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', padding: '8px 0' }}
+              >
+                {healthPills.map((hItem) => {
+                  const active = healthFilter === hItem.key;
+                  return (
+                    <button
+                      key={hItem.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setHealthFilter(hItem.key);
+                        setPage(1);
+                      }}
+                      style={{
+                        flex: 'none',
+                        whiteSpace: 'nowrap',
+                        minHeight: '40px',
+                        padding: '8px 12px',
+                        border: active ? '1px solid #162660' : '1px solid #D9CFC0',
+                        borderRadius: '10px',
+                        background: active ? '#162660' : '#FFFFFF',
+                        color: active ? '#FFFFFF' : '#162660',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {hItem.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                <div role="status" style={{ flex: 1, minWidth: '160px', fontSize: '13px', color: '#5B6585' }}>
+                  Available excludes reserved, quarantined and in-transit stock. Live branch data.
+                </div>
+                <label style={{ fontSize: '12px', fontWeight: 600 }}>
+                  Sort articles
+                  <select
+                    aria-label="Sort articles"
+                    value={sortBy}
+                    onChange={(e) => {
+                      setSortBy(e.target.value);
+                      setPage(1);
+                    }}
+                    style={{
+                      display: 'block',
+                      minHeight: '40px',
+                      padding: '6px',
+                      background: '#FFFFFF',
+                      border: '1px solid #D9CFC0',
+                      borderRadius: '9px',
+                      color: '#162660',
+                    }}
+                  >
+                    <option value="catalogue">Newest / Catalogue order</option>
+                    <option value="name">Name A–Z</option>
+                    <option value="low">Lowest stock first</option>
+                    <option value="high">Highest stock first</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  style={{
+                    minHeight: '40px',
+                    background: '#FFFFFF',
+                    border: '1px solid #D9CFC0',
+                    borderRadius: '9px',
+                    padding: '8px 12px',
+                    color: '#162660',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Clear filters
+                </button>
+              </div>
+            </details>
+          )}
+
+          {/* RESULTS BAR */}
+          <div className="orba-stock-results">
+            <div role="status" className="orba-result" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span>
+                {viewTab === 'archived'
+                  ? `${resultsSummary.articles} archived articles`
+                  : `${resultsSummary.articles} articles · ${resultsSummary.variants} variants · ${resultsSummary.pairs} pairs · ${resultsSummary.pieces} pieces`}
+              </span>
+              {listLoading && <RefreshCw size={14} className="animate-spin" />}
+            </div>
+            {hasActiveFilters && (
+              <button type="button" onClick={resetFilters} className="orba-stock-clear">
+                Reset view
+              </button>
+            )}
+          </div>
+
+          {/* VIEW 1: CATALOGUE & ARCHIVED */}
+          {(viewTab === 'catalogue' || viewTab === 'archived') && (
+            <>
+              {loading && products.length === 0 ? (
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    border: '1px solid #E9E1D5',
+                    borderRadius: '14px',
+                    padding: '28px',
+                    textAlign: 'center',
+                    color: '#5B6585',
+                    fontWeight: 600,
+                  }}
+                >
+                  Loading live stock from database…
+                </div>
+              ) : products.length === 0 ? (
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    border: '1px solid #E9E1D5',
+                    borderRadius: '14px',
+                    padding: '28px',
+                    textAlign: 'center',
+                    display: 'grid',
+                    gap: '10px',
+                    justifyItems: 'center',
+                  }}
+                >
+                  <Package size={30} color="#5B6585" />
+                  <div style={{ fontWeight: 700, fontSize: '16px', color: '#162660' }}>
+                    {viewTab === 'archived'
+                      ? 'No archived articles'
+                      : hasActiveFilters
+                        ? 'No articles match these filters'
+                        : 'No products in stock yet'}
+                  </div>
+                  <div style={{ fontSize: '13px', color: '#5B6585', maxWidth: '420px' }}>
+                    {viewTab === 'archived'
+                      ? 'Archived articles keep their full sales and stock history and can be restored here at any time.'
+                      : hasActiveFilters
+                        ? 'Try clearing your search or category filters to see all active articles.'
+                        : 'Add your first product using the Add stock button or quick shortcuts above.'}
+                  </div>
+                  {viewTab !== 'archived' && canWrite && !hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddModalType(defaultAddType);
+                        setAddModalOpen(true);
+                      }}
+                      style={{
+                        minHeight: '42px',
+                        padding: '8px 18px',
+                        borderRadius: '10px',
+                        border: 0,
+                        background: '#162660',
+                        color: '#FFFFFF',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      + Add your first product
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="focus-table" aria-label="Article catalogue">
+                  <div className="focus-table-head">
+                    <span>Article / category</span>
+                    <span>Available</span>
+                    <span>Quick actions</span>
+                  </div>
+
+                  {products.map((p) => {
+                    const expanded = Boolean(expandedIds[p.id]);
+                    const unitWord = p.productKind === 'shoe' ? 'pairs' : 'pcs';
+                    const isArchived = Boolean(p.archivedAt);
+                    const subParts = [
+                      p.sku,
+                      p.categoryPath,
+                      p.brand,
+                      `${formatMoney(p.sellingPrice, currency)}${p.salePrice ? ` (Offer ${formatMoney(p.salePrice, currency)})` : ''}`,
+                    ].filter(Boolean);
+
+                    const metaParts = [
+                      `${p.variantCount || 0} variant${p.variantCount === 1 ? '' : 's'}`,
+                      p.totalReserved > 0 ? `${p.totalReserved} reserved` : null,
+                      p.totalQuarantined > 0 ? `${p.totalQuarantined} quarantine` : null,
+                      p.totalPendingLabels > 0 ? `${p.totalPendingLabels} pending labels` : null,
+                      p.isOut ? 'Sold out' : p.isLow ? 'Low stock' : null,
+                    ].filter(Boolean);
+
+                    return (
+                      <article
+                        key={p.id}
+                        data-detail={expanded ? 'true' : 'false'}
+                        className="orba-stock-card"
+                        style={{
+                          background: '#FFFFFF',
+                          border: '1px solid #E9E1D5',
+                          borderRadius: '14px',
+                          padding: '12px',
+                          display: 'grid',
+                          gap: '8px',
+                        }}
+                      >
+                        <div
+                          className="orba-stock-cardhead"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ flex: 1, minWidth: '150px' }}>
+                            <button
+                              type="button"
+                              className="m1-product-name"
+                              onClick={() => setDetailProductId(p.id)}
+                              aria-label={`Open details for ${p.name}`}
+                            >
+                              {p.name}
+                            </button>
+                            <div style={{ fontSize: '12px', color: '#5B6585' }}>
+                              {subParts.join(' · ')}
+                            </div>
+                          </div>
+
+                          <b
+                            className="focus-total"
+                            style={{
+                              fontSize: '17px',
+                              color: p.isOut ? '#B42318' : p.isLow ? '#8A5A00' : '#162660',
+                            }}
+                          >
+                            {p.totalAvailable} {unitWord}
+                          </b>
+
+                          <button
+                            type="button"
+                            className="focus-row-actions"
+                            onClick={() => setDetailProductId(p.id)}
+                            aria-label={`Details for ${p.name}`}
+                          >
+                            <span>Details</span>
+                            <ChevronRight size={15} className="df-icon" aria-hidden="true" />
+                          </button>
+
+                          {!isArchived ? (
+                            <button
+                              type="button"
+                              className="orba-variant-toggle"
+                              aria-expanded={expanded}
+                              onClick={() =>
+                                setExpandedIds((prev) => ({ ...prev, [p.id]: !prev[p.id] }))
+                              }
+                              style={{
+                                minHeight: '40px',
+                                border: '1px solid #D9CFC0',
+                                borderRadius: '10px',
+                                padding: '8px 12px',
+                                background: '#F8F2E9',
+                                color: '#162660',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {expanded ? 'Hide variants' : `Variants (${p.variantCount || 0})`}
+                            </button>
+                          ) : (
+                            canWrite && (
+                              <button
+                                type="button"
+                                disabled={restoringId === p.id}
+                                onClick={() => handleRestore(p.id, p.name)}
+                                style={{
+                                  minHeight: '40px',
+                                  border: '1px solid #162660',
+                                  borderRadius: '10px',
+                                  padding: '8px 14px',
+                                  background: '#162660',
+                                  color: '#FFFFFF',
+                                  fontWeight: 700,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <RotateCcw size={14} />
+                                {restoringId === p.id ? 'Restoring…' : 'Restore'}
+                              </button>
+                            )
+                          )}
+                        </div>
+
+                        {isArchived && <div className="sf-tag">Archived · history preserved</div>}
+
+                        <div className="orba-stock-meta" style={{ fontSize: '12px', color: '#5B6585' }}>
+                          {metaParts.join(' · ') || 'Healthy stock'}
+                        </div>
+
+                        {!isArchived && canWrite && expanded && (
+                          <div className="easy-stock-actions">
+                            <button type="button" onClick={() => openReceive(p.id, null)}>
+                              Receive {p.productKind === 'shoe' ? 'pairs' : 'stock'}
+                            </button>
+                            <button type="button" onClick={() => openLabelsTab('new_batch', p.id)}>
+                              <Tag size={15} /> Create labels
+                            </button>
+                          </div>
+                        )}
+
+                        {expanded && (
+                          <div>
+                            {(p.variants || []).map((v: any) => (
+                              <div
+                                key={v.id}
+                                className="orba-stock-variant"
+                                style={{
+                                  padding: '10px 0',
+                                  borderTop: '1px solid #E9E1D5',
+                                  display: 'flex',
+                                  gap: '8px',
+                                  flexWrap: 'wrap',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                <div style={{ flex: 1, minWidth: '150px' }}>
+                                  <b>{v.variantName}</b>
+                                  <div
+                                    className="polish-variant-code"
+                                    style={{
+                                      fontSize: '12px',
+                                      color: '#5B6585',
+                                      overflowWrap: 'anywhere',
+                                    }}
+                                  >
+                                    SKU: {v.sku}
+                                    {v.primaryBarcode ? ` · Barcode: ${v.primaryBarcode}` : ' · No barcode'}
+                                  </div>
+                                  <div style={{ fontSize: '12px', color: '#5B6585' }}>
+                                    On hand: {v.onHand} · Reserved: {v.reserved} · Quarantine:{' '}
+                                    {v.quarantined}
+                                    {v.pendingLabels > 0 ? ` · ${v.pendingLabels} labels pending` : ''}
+                                  </div>
+                                </div>
+
+                                <b
+                                  style={{
+                                    color:
+                                      v.available <= 0
+                                        ? '#B42318'
+                                        : v.available <= v.reorderLevel
+                                          ? '#8A5A00'
+                                          : '#162660',
+                                  }}
+                                >
+                                  {v.available} avail
+                                </b>
+
+                                <b>{formatMoney(v.sellingPrice, currency)}</b>
+
+                                {canWrite && !isArchived && (
+                                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => openReceive(p.id, null)}
+                                      style={{
+                                        minHeight: '38px',
+                                        background: '#162660',
+                                        border: 0,
+                                        borderRadius: '9px',
+                                        padding: '6px 12px',
+                                        color: '#FFFFFF',
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      Receive
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openOperationsTab('adjust', v.id)}
+                                      style={{
+                                        minHeight: '38px',
+                                        background: '#FFFFFF',
+                                        border: '1px solid #D9CFC0',
+                                        borderRadius: '9px',
+                                        padding: '6px 12px',
+                                        color: '#162660',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      Adjust
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openLabelsTab('new_batch', p.id)}
+                                      style={{
+                                        minHeight: '38px',
+                                        background: '#FFFFFF',
+                                        border: '1px solid #D9CFC0',
+                                        borderRadius: '9px',
+                                        padding: '6px 12px',
+                                        color: '#162660',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      Labels
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* PAGINATION */}
+              {pagination.totalPages > 1 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    paddingTop: '6px',
+                  }}
+                >
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    style={{
+                      minHeight: '40px',
+                      padding: '8px 14px',
+                      borderRadius: '10px',
+                      border: '1px solid #D9CFC0',
+                      background: '#FFFFFF',
+                      color: '#162660',
+                      fontWeight: 700,
+                      opacity: page <= 1 ? 0.5 : 1,
+                      cursor: page <= 1 ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    Previous
+                  </button>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#5B6585' }}>
+                    Page {pagination.page} of {pagination.totalPages} ({pagination.total} articles)
+                  </span>
+                  <button
+                    type="button"
+                    disabled={page >= pagination.totalPages}
+                    onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                    style={{
+                      minHeight: '40px',
+                      padding: '8px 14px',
+                      borderRadius: '10px',
+                      border: '1px solid #D9CFC0',
+                      background: '#FFFFFF',
+                      color: '#162660',
+                      fontWeight: 700,
+                      opacity: page >= pagination.totalPages ? 0.5 : 1,
+                      cursor: page >= pagination.totalPages ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* VIEW 2: DYNAMIC SIZE MATRIX (Shoes & Bags — strictly excludes Shoe Care) */}
+          {viewTab === 'matrix' && (
+            <div style={{ display: 'grid', gap: '10px' }}>
+              <div
+                style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #E9E1D5',
+                  borderRadius: '14px',
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                }}
+              >
+                <div>
+                  <b style={{ fontSize: '15px' }}>Live Size Matrix</b>
+                  <div style={{ fontSize: '12px', color: '#5B6585' }}>
+                    Shows available stock by colour and size from the database. Shoe care items do not use shoe size runs.
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', fontSize: '12px', fontWeight: 600 }}>
+                  <span
+                    style={{
+                      padding: '3px 8px',
+                      borderRadius: '6px',
+                      background: '#FDF0EF',
+                      color: '#B42318',
+                    }}
+                  >
+                    0 = Sold out
+                  </span>
+                  <span
+                    style={{
+                      padding: '3px 8px',
+                      borderRadius: '6px',
+                      background: '#FEF7E6',
+                      color: '#8A5A00',
+                    }}
+                  >
+                    1 = Low
+                  </span>
+                  <span
+                    style={{
+                      padding: '3px 8px',
+                      borderRadius: '6px',
+                      background: '#EEF5FE',
+                      color: '#162660',
+                    }}
+                  >
+                    2+ = Healthy
+                  </span>
+                </div>
+              </div>
+
+              {matrixArticles.length === 0 ? (
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    border: '1px solid #E9E1D5',
+                    borderRadius: '14px',
+                    padding: '24px',
+                    textAlign: 'center',
+                    color: '#5B6585',
+                  }}
+                >
+                  No sized articles found for the current filters.
+                </div>
+              ) : (
+                matrixArticles.map((art) => {
+                  // Group variants by colour
+                  const sizesSet: string[] =
+                    Array.isArray(art.sizeRun) && art.sizeRun.length > 0
+                      ? art.sizeRun
+                      : Array.from(
+                          new Set(
+                            (art.variants || []).map((v: any) => v.sizeName || 'Standard')
+                          )
+                        );
+                  const coreSet = new Set(art.coreSizes || []);
+                  const byColour = new Map<string, Map<string, any>>();
+                  for (const v of art.variants || []) {
+                    const col = v.colourName || 'Standard';
+                    const sz = v.sizeName || 'Standard';
+                    if (!byColour.has(col)) byColour.set(col, new Map());
+                    byColour.get(col)!.set(sz, v);
+                  }
+
+                  return (
+                    <div
+                      key={art.id}
+                      style={{
+                        background: '#FFFFFF',
+                        border: '1px solid #E9E1D5',
+                        borderRadius: '14px',
+                        padding: '12px 14px',
+                        display: 'grid',
+                        gap: '10px',
+                        overflowX: 'auto',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div>
+                          <button
+                            type="button"
+                            className="m1-product-name"
+                            onClick={() => setDetailProductId(art.id)}
+                          >
+                            {art.name}
+                          </button>
+                          <div style={{ fontSize: '12px', color: '#5B6585' }}>
+                            {art.sku} · {art.categoryPath} · {art.sizeSystem || art.productKind} ·{' '}
+                            {formatMoney(art.sellingPrice, currency)}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <b style={{ fontSize: '15px' }}>
+                            {art.totalAvailable} {art.productKind === 'shoe' ? 'pairs' : 'pcs'}
+                          </b>
+                          {canWrite && (
+                            <button
+                              type="button"
+                              onClick={() => openReceive(art.id, null)}
+                              style={{
+                                minHeight: '36px',
+                                padding: '6px 12px',
+                                borderRadius: '9px',
+                                border: '1px solid #D9CFC0',
+                                background: '#F8F2E9',
+                                color: '#162660',
+                                fontWeight: 700,
+                                fontSize: '12px',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              + Receive
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <table
+                        style={{
+                          width: '100%',
+                          borderCollapse: 'collapse',
+                          fontSize: '13px',
+                          minWidth: '480px',
+                        }}
+                      >
+                        <thead>
+                          <tr>
+                            <th
+                              style={{
+                                textAlign: 'left',
+                                padding: '6px 8px',
+                                borderBottom: '1px solid #E9E1D5',
+                                color: '#5B6585',
+                                fontWeight: 600,
+                              }}
+                            >
+                              Colour
+                            </th>
+                            {sizesSet.map((sz) => (
+                              <th
+                                key={sz}
+                                style={{
+                                  textAlign: 'center',
+                                  padding: '6px 6px',
+                                  borderBottom: '1px solid #E9E1D5',
+                                  color: coreSet.has(sz) ? '#162660' : '#5B6585',
+                                  fontWeight: coreSet.has(sz) ? 800 : 600,
+                                }}
+                              >
+                                {sz}
+                                {coreSet.has(sz) ? ' ★' : ''}
+                              </th>
+                            ))}
+                            <th
+                              style={{
+                                textAlign: 'right',
+                                padding: '6px 8px',
+                                borderBottom: '1px solid #E9E1D5',
+                                color: '#5B6585',
+                                fontWeight: 600,
+                              }}
+                            >
+                              Total
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Array.from(byColour.entries()).map(([colour, szMap]) => {
+                            let rowTotal = 0;
+                            return (
+                              <tr key={colour}>
+                                <td
+                                  style={{
+                                    padding: '8px',
+                                    borderBottom: '1px solid #F6F0E7',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {colour}
+                                </td>
+                                {sizesSet.map((sz) => {
+                                  const v = szMap.get(sz);
+                                  const qty = v ? Number(v.available || 0) : null;
+                                  if (qty !== null) rowTotal += qty;
+                                  const bg =
+                                    qty === null
+                                      ? '#F8F2E9'
+                                      : qty <= 0
+                                        ? '#FDF0EF'
+                                        : qty === 1
+                                          ? '#FEF7E6'
+                                          : '#EEF5FE';
+                                  const fg =
+                                    qty === null
+                                      ? '#8A8276'
+                                      : qty <= 0
+                                        ? '#B42318'
+                                        : qty === 1
+                                          ? '#8A5A00'
+                                          : '#162660';
+                                  return (
+                                    <td
+                                      key={sz}
+                                      style={{
+                                        padding: '5px 4px',
+                                        borderBottom: '1px solid #F6F0E7',
+                                        textAlign: 'center',
+                                      }}
+                                    >
+                                      {v ? (
+                                        <button
+                                          type="button"
+                                          title={`${art.name} · ${colour} · ${sz} · Click to adjust`}
+                                          onClick={() =>
+                                            canWrite
+                                              ? openOperationsTab('adjust', v.id)
+                                              : setDetailProductId(art.id)
+                                          }
+                                          style={{
+                                            minWidth: '38px',
+                                            minHeight: '32px',
+                                            borderRadius: '8px',
+                                            border: coreSet.has(sz)
+                                              ? '1.5px solid #2E46A0'
+                                              : '1px solid #E9E1D5',
+                                            background: bg,
+                                            color: fg,
+                                            fontWeight: 700,
+                                            cursor: 'pointer',
+                                          }}
+                                        >
+                                          {qty}
+                                        </button>
+                                      ) : (
+                                        <span style={{ color: '#C8BCAA' }}>—</span>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                                <td
+                                  style={{
+                                    padding: '8px',
+                                    borderBottom: '1px solid #F6F0E7',
+                                    textAlign: 'right',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {rowTotal}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* CENTERED MODALS */}
+      <AddProductModal
+        open={addModalOpen}
+        initialType={addModalType}
+        allowedBusinessCategories={businessCategorySlugs}
+        categories={categories}
+        sizeSets={sizeSets}
+        branchId={activeBranchId || undefined}
+        onClose={() => setAddModalOpen(false)}
+        onSaved={(msg) => {
+          setAddModalOpen(false);
+          refreshAll(msg);
+        }}
+      />
+
+      <ProductDetailModal
+        open={Boolean(detailProductId)}
+        productId={detailProductId}
+        categories={categories}
+        branchId={activeBranchId || undefined}
+        canWrite={canWrite}
+        onClose={() => setDetailProductId(null)}
+        onChanged={(msg) => refreshAll(msg)}
+        onOpenReceive={(pid) => {
+          setDetailProductId(null);
+          openReceive(pid, null);
+        }}
+        onOpenAdjust={(vid) => {
+          setDetailProductId(null);
+          openOperationsTab('adjust', vid);
+        }}
+        onOpenLabels={(pid) => {
+          setDetailProductId(null);
+          openLabelsTab('new_batch', pid);
+        }}
+      />
+
+      <ReceiveStockModal
+        open={receiveModalOpen}
+        products={allActiveProducts.length > 0 ? allActiveProducts : products}
+        branchId={activeBranchId || undefined}
+        initialProductId={receiveProductId}
+        initialPurchaseOrder={receivePO}
+        onClose={() => {
+          setReceiveModalOpen(false);
+          setReceiveProductId(null);
+          setReceivePO(null);
+        }}
+        onSaved={(msg) => {
+          setReceiveModalOpen(false);
+          setReceiveProductId(null);
+          setReceivePO(null);
+          refreshAll(msg);
+        }}
+      />
+
+      <PurchasesModal
+        open={purchasesModalOpen}
+        products={allActiveProducts.length > 0 ? allActiveProducts : products}
+        branchId={activeBranchId || undefined}
+        canWrite={canWrite}
+        onClose={() => setPurchasesModalOpen(false)}
+        onChanged={(msg) => refreshAll(msg)}
+        onReceivePurchaseOrder={(po) => {
+          setPurchasesModalOpen(false);
+          openReceive(null, po);
+        }}
+      />
+
+      <LabelsModal
+        open={labelsModalOpen}
+        initialTab={labelsInitialTab}
+        products={allActiveProducts.length > 0 ? allActiveProducts : products}
+        initialProductId={labelsProductId}
+        branchId={activeBranchId || undefined}
+        canWrite={canWrite}
+        onClose={() => {
+          setLabelsModalOpen(false);
+          setLabelsProductId(null);
+        }}
+        onChanged={(msg) => refreshAll(msg)}
+      />
+
+      <StockOperationsModal
+        open={opsModalOpen}
+        initialTab={opsInitialTab}
+        initialVariantId={opsVariantId}
+        products={allActiveProducts.length > 0 ? allActiveProducts : products}
+        branches={branches}
+        activeBranchId={activeBranchId || undefined}
+        canWrite={canWrite}
+        onClose={() => {
+          setOpsModalOpen(false);
+          setOpsVariantId(null);
+        }}
+        onChanged={(msg) => refreshAll(msg)}
+      />
+
+      <CategoriesModal
+        open={categoriesModalOpen}
+        categories={categories}
+        products={allActiveProducts.length > 0 ? allActiveProducts : products}
+        canWrite={canWrite}
+        onClose={() => setCategoriesModalOpen(false)}
+        onChanged={(msg) => refreshAll(msg)}
+      />
+
+      {/* TOAST */}
+      {toast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            bottom: '20px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 1300,
+            background: '#162660',
+            color: '#FFFFFF',
+            padding: '10px 18px',
+            borderRadius: '12px',
+            fontWeight: 600,
+            fontSize: '14px',
+            boxShadow: '0 10px 30px rgba(12,20,50,.28)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <FolderTree size={16} style={{ display: 'none' }} />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
 }
