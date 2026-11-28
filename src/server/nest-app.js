@@ -16,6 +16,7 @@ export async function getNestContext() {
     globalThis[CONTEXT_KEY] = NestFactory.createApplicationContext(AppModule, {
       logger: false,
     }).catch((err) => {
+      console.error('[NestBootstrap] Failed to initialize AppModule:', err?.message || err);
       globalThis[CONTEXT_KEY] = null;
       throw err;
     });

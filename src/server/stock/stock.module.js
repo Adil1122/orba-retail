@@ -22,5 +22,12 @@ Module({
     PurchasesService,
     LabelsService,
   ],
-  exports: [StockController],
+  exports: [
+    StockContextGuard,
+    CategoriesService,
+    ProductsService,
+    InventoryOpsService,
+    PurchasesService,
+    LabelsService,
+  ],
 })(StockModule);

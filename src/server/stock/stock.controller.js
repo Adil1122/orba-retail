@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Controller, Inject } from '@nestjs/common';
 import { NextResponse } from 'next/server';
 import {
   formatExceptionResponse,
@@ -347,7 +347,7 @@ export class StockController {
   }
 }
 
-Injectable()(StockController);
+Controller('stock')(StockController);
 Inject(StockContextGuard)(StockController, undefined, 0);
 Inject(ProductsService)(StockController, undefined, 1);
 Inject(CategoriesService)(StockController, undefined, 2);
