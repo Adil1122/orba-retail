@@ -506,7 +506,7 @@ BEGIN
       v_pay_code, v_pay_amt,
       CASE WHEN v_pay_code = 'cash' THEN COALESCE(v_pay_tendered, v_pay_amt) ELSE v_pay_amt END,
       v_pay_ref,
-      'completed', v_cashier_member_id, now()
+      'settled', v_cashier_member_id, now()
     );
 
     v_receipt_payments := v_receipt_payments || jsonb_build_array(jsonb_build_object(

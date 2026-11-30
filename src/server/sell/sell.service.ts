@@ -1019,7 +1019,9 @@ export class SellService {
         rpcErr.code === 'PGRST202' ||
         msg.includes('Could not find the function public.pos_complete_sale_tx');
 
-      if (!isMissingRpc) {
+      const isOutdatedPaymentStatusRpc = msg.includes('sale_payments_status_check');
+
+      if (!isMissingRpc && !isOutdatedPaymentStatusRpc) {
         if (msg.includes('INSUFFICIENT_STOCK')) {
           throw new ConflictException({
             code: 'INSUFFICIENT_STOCK',
@@ -1032,7 +1034,7 @@ export class SellService {
         });
       }
 
-      // Safe fallback when migration 0015 hasn't been applied yet in the connected Supabase instance
+      // Safe fallback when migration 0015 hasn't been applied/updated yet in the connected Supabase instance
       return this._completeSaleFallback(ctx, dto);
     }
 
@@ -1396,7 +1398,7 @@ export class SellService {
         await admin.from('sale_discounts').insert(discountRows);
       }
 
-      await admin.from('sale_payments').insert(
+      const { error: payErr } = await admin.from('sale_payments').insert(
         dto.payments.map((p) => ({
           business_id: ctx.businessId,
           branch_id: ctx.branchId,
@@ -1406,11 +1408,12 @@ export class SellService {
           amount: p.amount,
           tendered_amount: p.method_code === 'cash' ? (p.tendered_amount ?? p.amount) : p.amount,
           reference_no: p.reference_no,
-          status: 'completed',
+          status: 'settled',
           recorded_by: ctx.memberId,
           paid_at: soldAt,
         }))
       );
+      if (payErr) throw payErr;
 
       if (customerRow) {
         await admin
