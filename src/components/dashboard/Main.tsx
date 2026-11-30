@@ -911,15 +911,43 @@ class MainBase extends React.Component<any, any> {
     const favMode = Boolean(s.favMode);
 
     const visibleForCounts = favMode ? allProducts.filter((pr) => favIds.includes(pr.id)) : allProducts;
+    const rawCategories: SellCategory[] = s.categories || [];
+    const childIdsByParent = new Map<string, string[]>();
+    rawCategories.forEach((c) => {
+      if (c.parentId) {
+        const arr = childIdsByParent.get(c.parentId) || [];
+        arr.push(c.id);
+        childIdsByParent.set(c.parentId, arr);
+      }
+    });
+    const getCategorySubtree = (rootId: string): Set<string> => {
+      const set = new Set<string>([rootId]);
+      const queue = [rootId];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        for (const kid of childIdsByParent.get(cur) || []) {
+          if (!set.has(kid)) {
+            set.add(kid);
+            queue.push(kid);
+          }
+        }
+      }
+      return set;
+    };
+    const subtreeByCatId = new Map<string, Set<string>>(
+      rawCategories.map((c) => [c.id, getCategorySubtree(c.id)])
+    );
+
     const categoryPills = [
       {
         id: 'all',
         label: 'All',
         count: visibleForCounts.length,
       },
-      ...(s.categories || []).map((c: SellCategory) => {
+      ...rawCategories.map((c: SellCategory) => {
+        const tree = subtreeByCatId.get(c.id) || new Set([c.id]);
         const cnt = visibleForCounts.filter(
-          (pr) => pr.categoryId === c.id || pr.subcategoryId === c.id
+          (pr) => (pr.categoryId && tree.has(pr.categoryId)) || (pr.subcategoryId && tree.has(pr.subcategoryId))
         ).length;
         return {
           id: c.id,
@@ -943,10 +971,15 @@ class MainBase extends React.Component<any, any> {
       };
     });
 
-    // Filter products by favorites, selected category, and live search query
+    // Filter products by favorites, selected category (including child subcategories), and live search query
+    const selectedTree = s.cat !== 'all' ? (subtreeByCatId.get(s.cat) || new Set([s.cat])) : null;
     const filteredProducts = allProducts.filter((pr) => {
       if (favMode && !favIds.includes(pr.id)) return false;
-      if (s.cat !== 'all' && pr.categoryId !== s.cat && pr.subcategoryId !== s.cat) return false;
+      if (selectedTree) {
+        const matchCat = pr.categoryId && selectedTree.has(pr.categoryId);
+        const matchSub = pr.subcategoryId && selectedTree.has(pr.subcategoryId);
+        if (!matchCat && !matchSub) return false;
+      }
       if (!q) return true;
       if (pr.name.toLowerCase().includes(q)) return true;
       if (pr.sku && pr.sku.toLowerCase().includes(q)) return true;

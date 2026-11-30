@@ -87,28 +87,46 @@ export class ProductsService {
   async _enrichProducts(admin: SupabaseClient, ctx: StockContext, productRows: any[]) {
     if (!productRows || productRows.length === 0) return [];
 
+    const chunk = <T,>(arr: T[], size = 80): T[][] => {
+      const out: T[][] = [];
+      for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+      return out;
+    };
+
     const productIds = productRows.map((p) => p.id);
-    const [catHelpers, varRes, imgRes] = await Promise.all([
+    const prodChunks = chunk(productIds, 80);
+
+    const [catHelpers, varChunkResults, imgChunkResults] = await Promise.all([
       this._getCategoryTreeHelpers(admin, ctx.businessId),
-      admin
-        .from('product_variants')
-        .select(
-          'id, product_id, sku, variant_name, colour_name, size_name, cost_price, selling_price, sale_price, reorder_level, is_default, is_active, is_archived, metadata'
+      Promise.all(
+        prodChunks.map((ids) =>
+          admin
+            .from('product_variants')
+            .select(
+              'id, product_id, sku, variant_name, colour_name, size_name, cost_price, selling_price, sale_price, reorder_level, is_default, is_active, is_archived, metadata'
+            )
+            .eq('business_id', ctx.businessId)
+            .in('product_id', ids)
+            .is('deleted_at', null)
+            .order('created_at', { ascending: true })
         )
-        .eq('business_id', ctx.businessId)
-        .in('product_id', productIds)
-        .is('deleted_at', null)
-        .order('created_at', { ascending: true }),
-      admin
-        .from('product_images')
-        .select('id, product_id, image_url, is_primary, sort_order')
-        .eq('business_id', ctx.businessId)
-        .in('product_id', productIds)
-        .order('is_primary', { ascending: false })
-        .order('sort_order', { ascending: true }),
+      ),
+      Promise.all(
+        prodChunks.map((ids) =>
+          admin
+            .from('product_images')
+            .select('id, product_id, image_url, is_primary, sort_order')
+            .eq('business_id', ctx.businessId)
+            .in('product_id', ids)
+            .order('is_primary', { ascending: false })
+            .order('sort_order', { ascending: true })
+        )
+      ),
     ]);
 
-    const variants: any[] = (varRes.data || []).filter((v: any) => !v.is_archived);
+    const allVariantsRaw: any[] = varChunkResults.flatMap((r) => r.data || []);
+    const allImagesRaw: any[] = imgChunkResults.flatMap((r) => r.data || []);
+    const variants: any[] = allVariantsRaw.filter((v: any) => !v.is_archived);
     const variantIds = variants.map((v) => v.id);
 
     let stockRows: any[] = [];
@@ -116,33 +134,46 @@ export class ProductsService {
     let pendingLabelRows: any[] = [];
 
     if (variantIds.length > 0) {
-      const [slRes, bcRes, lblRes] = await Promise.all([
-        admin
-          .from('stock_levels')
-          .select(
-            'variant_id, branch_id, quantity_on_hand, quantity_reserved, quantity_quarantined, quantity_in_transit, reorder_level, average_cost'
+      const varChunks = chunk(variantIds, 80);
+      const [slChunks, bcChunks, lblChunks] = await Promise.all([
+        Promise.all(
+          varChunks.map((ids) =>
+            admin
+              .from('stock_levels')
+              .select(
+                'variant_id, branch_id, quantity_on_hand, quantity_reserved, quantity_quarantined, quantity_in_transit, reorder_level, average_cost'
+              )
+              .eq('business_id', ctx.businessId)
+              .eq('branch_id', ctx.branchId)
+              .in('variant_id', ids)
           )
-          .eq('business_id', ctx.businessId)
-          .eq('branch_id', ctx.branchId)
-          .in('variant_id', variantIds),
-        admin
-          .from('product_barcodes')
-          .select('id, variant_id, barcode, barcode_type, is_primary, is_active')
-          .eq('business_id', ctx.businessId)
-          .eq('is_active', true)
-          .in('variant_id', variantIds)
-          .order('is_primary', { ascending: false }),
-        admin
-          .from('label_batch_items')
-          .select('variant_id, requested_qty, printed_qty, cancelled_qty, label_batches!inner(status)')
-          .eq('business_id', ctx.businessId)
-          .in('variant_id', variantIds)
-          .in('label_batches.status', ['pending', 'partially_printed']),
+        ),
+        Promise.all(
+          varChunks.map((ids) =>
+            admin
+              .from('product_barcodes')
+              .select('id, variant_id, barcode, barcode_type, is_primary, is_active')
+              .eq('business_id', ctx.businessId)
+              .eq('is_active', true)
+              .in('variant_id', ids)
+              .order('is_primary', { ascending: false })
+          )
+        ),
+        Promise.all(
+          varChunks.map((ids) =>
+            admin
+              .from('label_batch_items')
+              .select('variant_id, requested_qty, printed_qty, cancelled_qty, label_batches!inner(status)')
+              .eq('business_id', ctx.businessId)
+              .in('variant_id', ids)
+              .in('label_batches.status', ['pending', 'partially_printed'])
+          )
+        ),
       ]);
 
-      stockRows = slRes.data || [];
-      barcodeRows = bcRes.data || [];
-      pendingLabelRows = lblRes.data || [];
+      stockRows = slChunks.flatMap((r) => r.data || []);
+      barcodeRows = bcChunks.flatMap((r) => r.data || []);
+      pendingLabelRows = lblChunks.flatMap((r) => r.data || []);
     }
 
     const stockByVar = new Map<string, any>(stockRows.map((s) => [s.variant_id, s]));
@@ -170,7 +201,7 @@ export class ProductsService {
     }
 
     const imagesByProd = new Map<string, any[]>();
-    for (const img of imgRes.data || []) {
+    for (const img of allImagesRaw) {
       const arr = imagesByProd.get(img.product_id) || [];
       arr.push(img);
       imagesByProd.set(img.product_id, arr);
@@ -242,12 +273,17 @@ export class ProductsService {
         name: p.name,
         brand: p.brand || null,
         description: p.description || null,
-        productType: p.product_kind || 'shoe',
+        productType:
+          p.product_kind && p.product_kind !== 'standard' ? p.product_kind : 'shoe',
         department: p.department || 'men',
         categoryId: p.category_id || null,
         subcategoryId: p.subcategory_id || null,
         categoryPath: catHelpers.getCategoryPath(p.category_id, p.subcategory_id),
-        unitOfMeasure: p.unit_of_measure || (p.product_kind === 'shoe' ? 'pair' : 'piece'),
+        unitOfMeasure:
+          p.unit_of_measure ||
+          ((p.product_kind && p.product_kind !== 'standard' ? p.product_kind : 'shoe') === 'shoe'
+            ? 'pair'
+            : 'piece'),
         sizeSystem: p.size_system || null,
         sizeRun: Array.isArray(p.size_run) ? p.size_run : sizes,
         coreSizes,

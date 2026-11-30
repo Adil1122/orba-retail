@@ -27,21 +27,23 @@ const METHOD_LABELS: Record<string, string> = {
   khata: 'Khata',
 };
 
-function allowedProductTypesForBusiness(slugs: string[] | undefined): Set<string> {
-  const allowed = new Set<string>();
-  const list = Array.isArray(slugs) && slugs.length > 0 ? slugs : ['footwear'];
-  if (list.includes('footwear')) {
-    allowed.add('shoe');
-    allowed.add('shoe_care');
+function normalizeProductKind(rawKind: unknown, fallbackCategory?: { name?: string; categoryType?: string } | null): 'shoe' | 'bag' | 'shoe_care' {
+  const k = String(rawKind || '').trim().toLowerCase();
+  if (k === 'shoe' || k === 'shoes' || k === 'footwear') return 'shoe';
+  if (k === 'bag' || k === 'bags' || k === 'handbag' || k === 'handbags' || k === 'accessory' || k === 'accessories') {
+    return 'bag';
   }
-  if (list.includes('bags')) {
-    allowed.add('bag');
+  if (k === 'shoe_care' || k === 'shoecare' || k === 'care') return 'shoe_care';
+
+  const catType = String(fallbackCategory?.categoryType || '').trim().toLowerCase();
+  const catName = String(fallbackCategory?.name || '').trim().toLowerCase();
+  if (catType === 'bags' || catType === 'bag' || catType === 'piece' || /\bbag\b|\bbags\b|handbag|clutch|backpack|purse|tote/.test(catName)) {
+    return 'bag';
   }
-  if (allowed.size === 0) {
-    allowed.add('shoe');
-    allowed.add('shoe_care');
+  if (catType === 'shoe_care' || /polish|cleaner|care|brush|insol|lace/.test(catName)) {
+    return 'shoe_care';
   }
-  return allowed;
+  return 'shoe';
 }
 
 function formatMethodLabel(code: unknown): string {
@@ -153,7 +155,6 @@ export class SellService {
    */
   async listProducts(ctx: SellContext, query: Record<string, any> = {}) {
     const admin = this.supabase.getAdminClient();
-    const allowedTypes = allowedProductTypesForBusiness(ctx.businessCategorySlugs);
     const page = Math.max(1, Number.parseInt(String(query.page ?? ''), 10) || 1);
     const limit = Math.min(250, Math.max(1, Number.parseInt(String(query.limit ?? ''), 10) || 120));
     const qRaw = String(query.q || '').trim();
@@ -181,10 +182,19 @@ export class SellService {
       });
     }
 
-    const activeRows = (rows || []).filter((p: any) => {
-      const kind = String(p.product_kind || 'shoe').toLowerCase();
-      if (!allowedTypes.has(kind)) return false;
-      if (productTypeFilter && productTypeFilter !== 'all' && kind !== productTypeFilter) return false;
+    const catHelpers = await this.productsService._getCategoryTreeHelpers(admin, ctx.businessId);
+
+    const normalizedRows = (rows || []).map((p: any) => {
+      const catRow = p.category_id ? catHelpers.byId.get(p.category_id) : null;
+      const normalizedKind = normalizeProductKind(p.product_kind, catRow ? { name: catRow.name, categoryType: catRow.category_type } : null);
+      return {
+        ...p,
+        product_kind: normalizedKind,
+      };
+    });
+
+    const activeRows = normalizedRows.filter((p: any) => {
+      if (productTypeFilter && productTypeFilter !== 'all' && p.product_kind !== productTypeFilter) return false;
       return true;
     });
 
@@ -193,7 +203,6 @@ export class SellService {
     // Category hierarchy filtering
     let descendantIds: Set<string> | null = null;
     if (categoryId && categoryId !== 'all') {
-      const catHelpers = await this.productsService._getCategoryTreeHelpers(admin, ctx.businessId);
       descendantIds = catHelpers.collectDescendants(categoryId);
     }
 
@@ -225,6 +234,14 @@ export class SellService {
         if (!inProd && !inVar) return false;
       }
       return true;
+    });
+
+    // Show in-stock products first on POS counter, then sold-out items
+    filtered.sort((a: any, b: any) => {
+      const aAvail = Number(a.totalAvailable || 0) > 0 ? 1 : 0;
+      const bAvail = Number(b.totalAvailable || 0) > 0 ? 1 : 0;
+      if (aAvail !== bAvail) return bAvail - aAvail;
+      return new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime();
     });
 
     const total = filtered.length;
@@ -282,7 +299,17 @@ export class SellService {
       });
     }
 
-    const [enriched] = await this.productsService._enrichProducts(admin, ctx as any, [product]);
+    const catHelpers = await this.productsService._getCategoryTreeHelpers(admin, ctx.businessId);
+    const catRow = product.category_id ? catHelpers.byId.get(product.category_id) : null;
+    const normalizedProduct = {
+      ...product,
+      product_kind: normalizeProductKind(
+        product.product_kind,
+        catRow ? { name: catRow.name, categoryType: catRow.category_type } : null
+      ),
+    };
+
+    const [enriched] = await this.productsService._enrichProducts(admin, ctx as any, [normalizedProduct]);
     return {
       product: {
         ...enriched,
@@ -356,7 +383,6 @@ export class SellService {
     }
 
     const admin = this.supabase.getAdminClient();
-    const allowedTypes = allowedProductTypesForBusiness(ctx.businessCategorySlugs);
 
     // 1. Exact lookup on active product_barcodes
     let variantId: string | null = null;
@@ -431,14 +457,17 @@ export class SellService {
         message: `"${prodRow.name}" is archived. Restore it in Stock before selling.`,
       });
     }
-    if (!allowedTypes.has(String(prodRow.product_kind || 'shoe').toLowerCase())) {
-      throw new BadRequestException({
-        code: 'CATEGORY_NOT_ENABLED',
-        message: 'This product belongs to a business category not enabled for your shop.',
-      });
-    }
+    const catHelpers = await this.productsService._getCategoryTreeHelpers(admin, ctx.businessId);
+    const catRow = prodRow.category_id ? catHelpers.byId.get(prodRow.category_id) : null;
+    const normalizedProdRow = {
+      ...prodRow,
+      product_kind: normalizeProductKind(
+        prodRow.product_kind,
+        catRow ? { name: catRow.name, categoryType: catRow.category_type } : null
+      ),
+    };
 
-    const [enriched] = await this.productsService._enrichProducts(admin, ctx as any, [prodRow]);
+    const [enriched] = await this.productsService._enrichProducts(admin, ctx as any, [normalizedProdRow]);
     const matchedVariant = (enriched?.variants || []).find((v: any) => v.id === variantId);
     if (!matchedVariant) {
       throw new NotFoundException({ code: 'BARCODE_NOT_FOUND', message: 'Variant not available for sale.' });
@@ -478,16 +507,11 @@ export class SellService {
     const products: any[] = prodData.products || [];
     const allowedSlugs = new Set(ctx.businessCategorySlugs || ['footwear']);
 
-    const rawCats = (catData.categories || []).filter((c: any) => {
-      const grp = String(c.productGroup || 'footwear').toLowerCase();
-      if (grp === 'shoe_care' || grp === 'footwear') return allowedSlugs.has('footwear');
-      if (grp === 'bags') return allowedSlugs.has('bags');
-      return true;
-    });
+    const allCats: any[] = catData.categories || [];
 
     // Build descendant map so parent category counts include subcategory products
     const childrenByParent = new Map<string, string[]>();
-    for (const c of rawCats) {
+    for (const c of allCats) {
       if (c.parentId) {
         const arr = childrenByParent.get(c.parentId) || [];
         arr.push(c.id);
@@ -510,16 +534,24 @@ export class SellService {
       return set;
     };
 
-    const categories = rawCats.map((c: any) => {
-      const subtree = collectSubtree(c.id);
-      const sellableCount = products.filter(
-        (p) => (p.categoryId && subtree.has(p.categoryId)) || (p.subcategoryId && subtree.has(p.subcategoryId))
-      ).length;
-      return {
-        ...c,
-        sellableCount,
-      };
-    });
+    const categories = allCats
+      .map((c: any) => {
+        const subtree = collectSubtree(c.id);
+        const sellableCount = products.filter(
+          (p) => (p.categoryId && subtree.has(p.categoryId)) || (p.subcategoryId && subtree.has(p.subcategoryId))
+        ).length;
+        return {
+          ...c,
+          sellableCount,
+        };
+      })
+      .filter((c: any) => {
+        if (c.sellableCount > 0) return true;
+        const grp = String(c.categoryType || c.productGroup || 'footwear').toLowerCase();
+        if (grp === 'shoe_care' || grp === 'footwear') return allowedSlugs.has('footwear');
+        if (grp === 'bags') return allowedSlugs.has('bags');
+        return true;
+      });
 
     return {
       categories,
