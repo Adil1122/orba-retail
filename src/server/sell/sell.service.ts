@@ -155,7 +155,7 @@ export class SellService {
     const admin = this.supabase.getAdminClient();
     const allowedTypes = allowedProductTypesForBusiness(ctx.businessCategorySlugs);
     const page = Math.max(1, Number.parseInt(String(query.page ?? ''), 10) || 1);
-    const limit = Math.min(200, Math.max(1, Number.parseInt(String(query.limit ?? ''), 10) || 120));
+    const limit = Math.min(250, Math.max(1, Number.parseInt(String(query.limit ?? ''), 10) || 120));
     const qRaw = String(query.q || '').trim();
     const qLower = qRaw.toLowerCase();
     const categoryId = query.categoryId ? String(query.categoryId).trim() : null;
@@ -165,7 +165,7 @@ export class SellService {
     const dbQuery = admin
       .from('products')
       .select(
-        'id, sku, name, brand, description, product_kind, department, category_id, subcategory_id, unit_of_measure, size_system, size_run, core_sizes, base_cost_price, base_selling_price, sale_price, tax_rate, is_active, archived_at, created_at, updated_at'
+        'id, sku, name, brand, description, product_kind, department, category_id, subcategory_id, unit_of_measure, size_system, size_run, core_sizes, retail_profile, base_cost_price, base_selling_price, sale_price, is_active, archived_at, created_at, updated_at'
       )
       .eq('business_id', ctx.businessId)
       .eq('is_active', true)
@@ -265,7 +265,7 @@ export class SellService {
     const { data: product, error } = await admin
       .from('products')
       .select(
-        'id, sku, name, brand, description, product_kind, department, category_id, subcategory_id, unit_of_measure, size_system, size_run, core_sizes, base_cost_price, base_selling_price, sale_price, tax_rate, is_active, archived_at, created_at, updated_at'
+        'id, sku, name, brand, description, product_kind, department, category_id, subcategory_id, unit_of_measure, size_system, size_run, core_sizes, retail_profile, base_cost_price, base_selling_price, sale_price, is_active, archived_at, created_at, updated_at'
       )
       .eq('business_id', ctx.businessId)
       .eq('id', id)
@@ -415,7 +415,7 @@ export class SellService {
     const { data: prodRow } = await admin
       .from('products')
       .select(
-        'id, sku, name, brand, description, product_kind, department, category_id, subcategory_id, unit_of_measure, size_system, size_run, core_sizes, base_cost_price, base_selling_price, sale_price, tax_rate, is_active, archived_at, created_at, updated_at'
+        'id, sku, name, brand, description, product_kind, department, category_id, subcategory_id, unit_of_measure, size_system, size_run, core_sizes, retail_profile, base_cost_price, base_selling_price, sale_price, is_active, archived_at, created_at, updated_at'
       )
       .eq('business_id', ctx.businessId)
       .eq('id', varRow.product_id)
@@ -472,7 +472,7 @@ export class SellService {
   async listCategories(ctx: SellContext) {
     const [catData, prodData] = await Promise.all([
       this.categoriesService.listCategories(ctx as any),
-      this.listProducts(ctx, { limit: 200 }),
+      this.listProducts(ctx, { limit: 250 }),
     ]);
 
     const products: any[] = prodData.products || [];
