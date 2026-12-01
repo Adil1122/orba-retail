@@ -548,6 +548,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
 
   return (
     <div
+      className="zyro-stock-page"
       style={{
         width: '100%',
         height: '100%',
@@ -568,16 +569,16 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
           alignItems: 'flex-end',
           flexWrap: 'wrap',
           gap: '6px',
-          padding: `12px ${padX}px 12px`,
+          padding: `12px ${padX}px 10px`,
         }}
       >
         <span style={{ flex: '1 1 160px', display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
           {viewMode === 'matrix' && (
-            <span style={{ fontSize: '12px', fontWeight: 700, color: '#5B6585', letterSpacing: '0.04em' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: '#5B6585', letterSpacing: '0.04em' }}>
               SIZE RUNS &amp; MISSING SIZES · {branchName.toUpperCase()}
             </span>
           )}
-          <h1 style={{ margin: 0, fontSize: '30px', fontWeight: 700, lineHeight: 1.1, color: '#162660' }}>
+          <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 600, lineHeight: 1.15, color: '#162660' }}>
             Stock
           </h1>
         </span>
@@ -588,15 +589,15 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
             className="focus-add"
             onClick={() => setEntryDialogOpen(true)}
             style={{
-              fontSize: '15px',
-              fontWeight: 700,
+              fontSize: '14px',
+              fontWeight: 600,
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '8px',
+              gap: '7px',
               cursor: 'pointer',
             }}
           >
-            <Plus size={18} strokeWidth={2.2} className="df-icon" aria-hidden="true" />
+            <Plus size={17} strokeWidth={2} className="df-icon" aria-hidden="true" />
             <span>Add stock</span>
           </button>
         ) : (
@@ -608,7 +609,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
               background: '#EAF2FD',
               color: '#24398A',
               fontSize: '13px',
-              fontWeight: 700,
+              fontWeight: 600,
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
@@ -624,9 +625,9 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
       {/* ===================== TOOLBAR (.orba-stock-tools) ===================== */}
       <div
         className="orba-stock-tools"
-        style={{ flex: 'none', padding: `0 ${padX}px 10px`, display: 'grid', gap: '8px' }}
+        style={{ flex: 'none', padding: `0 ${padX}px 10px`, display: 'grid', gap: '6px' }}
       >
-        {/* Row 1: Primary action bar + Stock operations dropdown */}
+        {/* Left group: Primary action bar + compact Stock operations dropdown */}
         <div className="orba-stock-primary" aria-label="Stock actions">
           {canWrite && (
             <button
@@ -635,13 +636,13 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
               style={{
                 flex: 'none',
                 whiteSpace: 'nowrap',
-                minHeight: '42px',
-                padding: '8px 12px',
+                minHeight: '34px',
+                padding: '0 10px',
                 border: '1px solid #162660',
-                borderRadius: '10px',
+                borderRadius: '9px',
                 background: '#162660',
                 color: '#FFFFFF',
-                fontWeight: 700,
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
@@ -658,13 +659,13 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
               style={{
                 flex: 'none',
                 whiteSpace: 'nowrap',
-                minHeight: '42px',
-                padding: '8px 12px',
+                minHeight: '34px',
+                padding: '0 10px',
                 border: '1px solid #D9CFC0',
-                borderRadius: '10px',
+                borderRadius: '9px',
                 background: '#FFFFFF',
                 color: '#162660',
-                fontWeight: 700,
+                fontWeight: 500,
                 cursor: 'pointer',
               }}
             >
@@ -680,13 +681,13 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
             style={{
               flex: 'none',
               whiteSpace: 'nowrap',
-              minHeight: '42px',
-              padding: '8px 12px',
+              minHeight: '34px',
+              padding: '0 10px',
               border: '1px solid #D9CFC0',
-              borderRadius: '10px',
+              borderRadius: '9px',
               background: '#FFFFFF',
               color: '#162660',
-              fontWeight: 700,
+              fontWeight: 500,
               cursor: 'pointer',
             }}
           >
@@ -701,13 +702,13 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
             style={{
               flex: 'none',
               whiteSpace: 'nowrap',
-              minHeight: '42px',
-              padding: '8px 12px',
+              minHeight: '34px',
+              padding: '0 10px',
               border: '1px solid #D9CFC0',
-              borderRadius: '10px',
+              borderRadius: '9px',
               background: '#FFFFFF',
               color: '#162660',
-              fontWeight: 700,
+              fontWeight: 500,
               cursor: 'pointer',
             }}
           >
@@ -733,8 +734,8 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
           )}
         </div>
 
-        {/* Row 2: View Switcher (Catalogue | Size matrix | Categories | Archived articles) */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+        {/* Right group: View Switcher (Catalogue | Size matrix | Categories | Archived articles) */}
+        <div className="orba-stock-views" style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
           <button
             type="button"
             aria-pressed={viewMode === 'list' && statusFilter !== 'archived'}
@@ -743,13 +744,13 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
               if (statusFilter === 'archived') setStatusFilter('active');
             }}
             style={{
-              minHeight: '40px',
-              padding: '8px 12px',
+              minHeight: '34px',
+              padding: '0 10px',
               border: '1px solid #D9CFC0',
-              borderRadius: '10px',
+              borderRadius: '9px',
               background: viewMode === 'list' && statusFilter !== 'archived' ? '#D0E6FD' : '#FFFFFF',
               color: '#162660',
-              fontWeight: 700,
+              fontWeight: viewMode === 'list' && statusFilter !== 'archived' ? 600 : 500,
               cursor: 'pointer',
             }}
           >
@@ -760,13 +761,13 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
             aria-pressed={viewMode === 'matrix'}
             onClick={() => setViewMode('matrix')}
             style={{
-              minHeight: '40px',
-              padding: '8px 12px',
+              minHeight: '34px',
+              padding: '0 10px',
               border: '1px solid #D9CFC0',
-              borderRadius: '10px',
+              borderRadius: '9px',
               background: viewMode === 'matrix' ? '#D0E6FD' : '#FFFFFF',
               color: '#162660',
-              fontWeight: 700,
+              fontWeight: viewMode === 'matrix' ? 600 : 500,
               cursor: 'pointer',
             }}
           >
@@ -777,13 +778,13 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
             aria-pressed={categoriesOpen}
             onClick={() => setCategoriesOpen(true)}
             style={{
-              minHeight: '40px',
-              padding: '8px 12px',
+              minHeight: '34px',
+              padding: '0 10px',
               border: '1px solid #D9CFC0',
-              borderRadius: '10px',
+              borderRadius: '9px',
               background: '#FFFFFF',
               color: '#162660',
-              fontWeight: 700,
+              fontWeight: 500,
               cursor: 'pointer',
             }}
           >
@@ -797,13 +798,13 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
               setStatusFilter((prev) => (prev === 'archived' ? 'active' : 'archived'));
             }}
             style={{
-              minHeight: '40px',
-              padding: '8px 12px',
+              minHeight: '34px',
+              padding: '0 10px',
               border: '1px solid #D9CFC0',
-              borderRadius: '10px',
+              borderRadius: '9px',
               background: viewMode === 'list' && statusFilter === 'archived' ? '#D0E6FD' : '#FFFFFF',
               color: '#162660',
-              fontWeight: 700,
+              fontWeight: viewMode === 'list' && statusFilter === 'archived' ? 600 : 500,
               cursor: 'pointer',
             }}
           >
@@ -917,7 +918,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                   color: '#B42318',
                   borderRadius: '12px',
                   padding: '12px',
-                  fontWeight: 600,
+                  fontWeight: 500,
                   fontSize: '13px',
                 }}
               >
@@ -927,7 +928,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
 
             {/* Search bar (.orba-stock-search) */}
             <div className="orba-stock-search">
-              <label htmlFor="v26-stock-search" style={{ fontSize: '13px', fontWeight: 700 }}>
+              <label htmlFor="v26-stock-search" style={{ fontSize: '13px', fontWeight: 600 }}>
                 Find article, variant or barcode
               </label>
               <div className="orba-stock-searchrow">
@@ -987,8 +988,8 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                     borderRadius: '12px',
                   }}
                 >
-                  <span style={{ fontSize: '12px', color: '#5B6585' }}>{st.t}</span>
-                  <div style={{ fontSize: '22px', fontWeight: 700 }}>{st.n.toLocaleString()}</div>
+                  <span style={{ fontSize: '12px', color: '#5B6585', fontWeight: 400 }}>{st.t}</span>
+                  <div style={{ fontSize: '20px', fontWeight: 600 }}>{st.n.toLocaleString()}</div>
                 </div>
               ))}
             </div>
@@ -1012,13 +1013,14 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                       setVisibleLimit(24);
                     }}
                     style={{
-                      minHeight: '40px',
-                      padding: '8px 12px',
+                      minHeight: '36px',
+                      padding: '6px 12px',
                       border: `1px solid ${active ? '#162660' : '#D9CFC0'}`,
                       borderRadius: '999px',
                       background: active ? '#162660' : '#FFFFFF',
                       color: active ? '#FFFFFF' : '#162660',
-                      fontWeight: 700,
+                      fontWeight: active ? 600 : 500,
+                      fontSize: '13px',
                       cursor: 'pointer',
                     }}
                   >
@@ -1281,7 +1283,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                             padding: '8px 12px',
                             background: '#F8F2E9',
                             color: '#162660',
-                            fontWeight: 700,
+                            fontWeight: 500,
                           }}
                         >
                           {isExpanded ? 'Hide variants' : `Variants (${p.variantCount})`}
@@ -1383,7 +1385,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                                       borderRadius: '9px',
                                       padding: '8px 12px',
                                       color: 'white',
-                                      fontWeight: 700,
+                                      fontWeight: 600,
                                     }}
                                   >
                                     Receive
@@ -1400,7 +1402,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                                       borderRadius: '9px',
                                       padding: '8px 12px',
                                       color: '#162660',
-                                      fontWeight: 700,
+                                      fontWeight: 500,
                                     }}
                                   >
                                     Labels
@@ -1540,7 +1542,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                     background: '#ffffff',
                     color: matrixGapCount > 0 ? '#7A4F00' : '#1E5135',
                     fontSize: '14px',
-                    fontWeight: 700,
+                    fontWeight: 600,
                     whiteSpace: 'nowrap',
                     cursor: 'pointer',
                   }}
@@ -1602,7 +1604,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                           background: sel ? '#D0E6FD' : '#DFD5C7',
                           color: '#162660',
                           fontSize: '12px',
-                          fontWeight: 700,
+                          fontWeight: 600,
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -1668,7 +1670,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                       border: `1px solid ${on ? '#162660' : '#D9CFC0'}`,
                       background: on ? '#162660' : '#FFFFFF',
                       color: on ? '#FFFFFF' : '#162660',
-                      fontWeight: 700,
+                      fontWeight: on ? 600 : 500,
                       cursor: 'pointer',
                     }}
                   >
@@ -1714,7 +1716,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                   background: '#F8F2E9',
                   borderBottom: '1px solid #E9E1D5',
                   fontSize: '12px',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   color: '#5B6585',
                   position: 'sticky',
                   top: 0,
@@ -1784,7 +1786,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                               borderRadius: '8px',
                               background: '#EAF2FD',
                               color: '#162660',
-                              fontWeight: 700,
+                              fontWeight: 600,
                               fontSize: '11px',
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -1795,7 +1797,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                             {p.sizeSystem || 'EU'}
                           </span>
                           <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                            <span style={{ fontWeight: 700, fontSize: '14px' }}>{p.name}</span>
+                            <span style={{ fontWeight: 600, fontSize: '14px' }}>{p.name}</span>
                             <span style={{ fontSize: '11px', color: '#5B6585' }}>
                               {p.sku} · {deptLabelFor(p)}
                             </span>
@@ -1842,7 +1844,7 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                                   background: bg,
                                   color: fg,
                                   fontSize: '11px',
-                                  fontWeight: 700,
+                                  fontWeight: 600,
                                   border: isCore ? '1.5px solid #162660' : '1px solid transparent',
                                 }}
                               >
@@ -1854,11 +1856,11 @@ export default function Inventory({ role, w = 1200, authUser, onNavigate }: Inve
                         </span>
                       </div>
 
-                      <div role="cell" style={{ textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                      <div role="cell" style={{ textAlign: 'right', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                         {p.totalAvailable}
                       </div>
 
-                      <div role="cell" style={{ textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                      <div role="cell" style={{ textAlign: 'right', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                         {formatRs(p.salePrice || p.sellingPrice, currency)}
                       </div>
                     </div>

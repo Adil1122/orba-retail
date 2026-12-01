@@ -188,3 +188,147 @@ dialog.sf-dialog,#orba-v21-dialog,#fw-bag-dialog,#fw-variant-dialog,#orba-help-d
 
 /* === M14 Stock CSS #29 (anon) === */
 #m12-main,#m12-results{display:grid;gap:12px;min-width:0}#m12-main button{min-height:44px;white-space:normal;overflow-wrap:anywhere}#m12-main input,#m12-main select{width:100%;min-width:0;box-sizing:border-box;min-height:44px;border:1px solid #B7AE9E;border-radius:10px;padding:9px;background:white;color:#162660;font:inherit}#m12-main label{min-width:0;display:grid;gap:5px;font-size:13px;font-weight:600}.m12-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.m12-hero{display:grid;gap:8px;padding:16px;background:#162660;color:white;border-radius:14px}.m12-hero b{font-size:24px;line-height:1.1}.m12-hero small,.m12-hero span{font-size:12px;line-height:1.5;color:#D0E6FD}.m12-kpi{display:grid;gap:5px;text-align:left;padding:10px!important;border-radius:12px;background:#EAF2FB!important;min-width:0}.m12-kpi b{font-size:24px}.m12-kpi small,.m12-card small{color:#5B6585;font-size:12px;line-height:1.4}.m12-card{display:grid;gap:9px;padding:14px;border:1px solid #DDD4C5;background:white;border-radius:12px;min-width:0;overflow-wrap:anywhere}.m12-card b{font-size:17px;line-height:1.2}.m12-card p{font-size:13px;line-height:1.5;margin:0;color:#46516F}.m12-card span{font-size:13px}.m12-top{display:flex;justify-content:space-between;gap:8px;align-items:center}.m12-tag{font-size:11px!important;padding:5px 8px;border-radius:6px;background:#EAF2FB;color:#162660}.m12-tag[data-priority="1"]{background:#FCE8E6;color:#A52C24}.m12-tag[data-priority="2"]{background:#FFF0D4;color:#805400}.m12-card button{background:#162660!important;color:white!important;border-radius:9px} @media(max-width:375px){.m12-hero{padding:12px}.m12-hero b{font-size:21px}.m12-card{padding:10px}.m12-grid{gap:6px}.m12-kpi{padding:8px!important}}
+
+/* ===== STOCK & ITEM EDITOR TYPOGRAPHY + SINGLE-LINE TOOLBAR POLISH ===== */
+.zyro-sec-scope b,
+.zyro-sec-scope strong,
+.sf-dialog b,
+.sf-dialog strong,
+#orba-v21-dialog b,
+#orba-v21-dialog strong {
+  font-weight: 600;
+}
+.zyro-stock-page h1,
+.zyro-stock-page h2,
+.zyro-stock-page h3,
+.zyro-item-editor h1,
+.zyro-item-editor h2,
+.zyro-item-editor h3,
+.sf-dialog h2,
+.sf-dialog h3,
+#orba-v21-dialog h2,
+#orba-v21-dialog h3 {
+  font-weight: 600;
+}
+.zyro-stock-page button,
+.zyro-stock-page summary,
+.zyro-stock-page label,
+.zyro-item-editor button,
+.zyro-item-editor label,
+.sf-dialog button,
+.sf-dialog label,
+#orba-v21-dialog button,
+#orba-v21-dialog label {
+  font-weight: 500;
+}
+.zyro-stock-page .focus-add,
+.zyro-stock-page .orba-stock-primary > button:first-child,
+.zyro-item-editor .bk,
+.sf-dialog .sf-primary,
+#orba-v21-dialog .primary {
+  font-weight: 600;
+}
+.zyro-stock-page .m1-product-name {
+  font-weight: 600;
+}
+.zyro-stock-page .focus-table-head {
+  font-weight: 600;
+}
+.zyro-stock-page .simple-stock-shortcuts button {
+  font-weight: 500;
+  min-height: 46px;
+}
+.zyro-stock-page .focus-health button,
+.zyro-stock-page .focus-cats button {
+  font-weight: 500;
+  min-height: 36px !important;
+}
+.zyro-stock-page .orba-filters summary {
+  font-weight: 500;
+  min-height: 36px !important;
+}
+
+/* Single-line top toolbar & compact Stock operations button on desktop */
+@media (min-width: 761px) {
+  .zyro-sec-scope .zyro-stock-page .orba-stock-tools {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+    flex-wrap: nowrap !important;
+  }
+  .zyro-sec-scope .zyro-stock-page .orba-stock-primary {
+    display: flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    flex-wrap: nowrap !important;
+    flex: 0 1 auto !important;
+    min-width: 0;
+  }
+  .zyro-sec-scope .zyro-stock-page .orba-stock-views {
+    display: flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    flex-wrap: nowrap !important;
+    flex: 0 0 auto !important;
+    justify-content: flex-end !important;
+  }
+  .zyro-sec-scope .zyro-stock-page .orba-stock-primary > button,
+  .zyro-sec-scope .zyro-stock-page .orba-stock-views > button {
+    min-height: 34px !important;
+    height: 34px !important;
+    padding: 0 9px !important;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    line-height: 1 !important;
+    border-radius: 9px !important;
+    white-space: nowrap !important;
+    flex: 0 0 auto !important;
+  }
+  .zyro-sec-scope .zyro-stock-page .orba-stock-primary > button:first-child {
+    font-weight: 600 !important;
+  }
+  .zyro-sec-scope .zyro-stock-page .orba-stock-primary > .orba-more {
+    flex: 0 0 auto !important;
+    min-width: 0 !important;
+    width: auto !important;
+    margin: 0 !important;
+  }
+  .zyro-sec-scope .zyro-stock-page .orba-stock-primary > .orba-more > summary {
+    min-height: 34px !important;
+    height: 34px !important;
+    padding: 0 9px !important;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    line-height: 1 !important;
+    border-radius: 9px !important;
+    white-space: nowrap !important;
+    gap: 6px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+  .zyro-sec-scope .zyro-stock-page .orba-more[open] .orba-action-grid {
+    left: 0;
+    right: auto;
+    top: calc(100% + 6px);
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1320px) {
+  .zyro-sec-scope .zyro-stock-page .orba-stock-tools {
+    gap: 4px !important;
+  }
+  .zyro-sec-scope .zyro-stock-page .orba-stock-primary,
+  .zyro-sec-scope .zyro-stock-page .orba-stock-views {
+    gap: 4px !important;
+  }
+  .zyro-sec-scope .zyro-stock-page .orba-stock-primary > button,
+  .zyro-sec-scope .zyro-stock-page .orba-stock-views > button,
+  .zyro-sec-scope .zyro-stock-page .orba-stock-primary > .orba-more > summary {
+    padding: 0 7px !important;
+    font-size: 11.5px !important;
+    height: 32px !important;
+    min-height: 32px !important;
+  }
+}
+

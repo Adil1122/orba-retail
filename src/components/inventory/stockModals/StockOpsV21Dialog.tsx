@@ -638,7 +638,7 @@ export function StockOpsV21Dialog({
     border: '1px solid #D9CFC0',
     background: '#FFFFFF',
     color: '#162660',
-    fontWeight: 700,
+    fontWeight: 500,
     cursor: 'pointer',
     font: 'inherit',
   };
@@ -648,6 +648,7 @@ export function StockOpsV21Dialog({
     background: '#162660',
     color: '#FFFFFF',
     borderColor: '#162660',
+    fontWeight: 600,
   };
 
   return (
@@ -662,10 +663,10 @@ export function StockOpsV21Dialog({
         }}
       >
         <div>
-          <div style={{ fontSize: '11px', fontWeight: 700, color: '#5B6585', letterSpacing: '0.06em' }}>
+          <div style={{ fontSize: '11px', fontWeight: 600, color: '#5B6585', letterSpacing: '0.06em' }}>
             ZYRO · STOCK OPERATIONS
           </div>
-          <h2 style={{ margin: '2px 0 0', fontSize: '21px', fontWeight: 700, color: '#162660' }}>
+          <h2 style={{ margin: '2px 0 0', fontSize: '21px', fontWeight: 600, color: '#162660' }}>
             {V21_TABS.find(([k]) => k === tab)?.[1] || 'Stock operations'}
           </h2>
         </div>
@@ -855,7 +856,7 @@ export function StockOpsV21Dialog({
                 borderRadius: '10px',
                 padding: '10px 12px',
                 fontSize: '13px',
-                fontWeight: 700,
+                fontWeight: 600,
               }}
             >
               Receiving against Purchase Order {recPONumber}
