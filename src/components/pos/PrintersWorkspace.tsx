@@ -274,7 +274,7 @@ export default function PrintersWorkspace({
       boot?.receiptSettings || {
         paperWidthMm: 80,
         copies: 1,
-        autoPrint: false,
+        autoPrint: true,
         quickNextSale: true,
         showLogo: true,
         logoImage: null,
@@ -367,6 +367,7 @@ export default function PrintersWorkspace({
       quickNextSale:
         key === 'quickNextSale' ? !rcSettings.quickNextSale : rcSettings.quickNextSale,
       copies: key === 'twoCopies' ? (rcSettings.copies >= 2 ? 1 : 2) : rcSettings.copies,
+      ...(key === 'autoPrint' ? { autoPrintExplicit: true } : {}),
     };
 
     setSaving(true);

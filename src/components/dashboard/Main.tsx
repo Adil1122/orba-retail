@@ -32,6 +32,7 @@ import {
   printSaleReceiptDirect,
   downloadSaleReceipt,
 } from '@/lib/sellReceiptPrint';
+import { loadRuntimePrintConfig, printersApi } from '@/lib/printersApi';
 import { isActivePageId } from '@/lib/activeModules';
 import Complete from '@/components/pos/Complete';
 import Customer from '@/components/pos/Customer';
@@ -313,6 +314,7 @@ class MainBase extends React.Component<any, any> {
         sellApi.listCategories(),
         sellApi.listProducts({ limit: 250 }),
         sellApi.listHeldBills(),
+        loadRuntimePrintConfig().catch(() => null),
       ]);
       if (!this._mounted) return;
       const favIds = this.loadFavs(boot?.shop?.businessId);
@@ -762,15 +764,9 @@ class MainBase extends React.Component<any, any> {
       if (!this._mounted) return { ok: true };
 
       const quickNext = Boolean(__G.__orbaQuickMode) && SET.pr?.quickNext !== false;
-      let printStatus = 'Receipt ready';
-      if (SET.pr?.auto) {
-        try {
-          printSaleReceiptDirect(completedSale, paper, false);
-          printStatus = 'Sent to printer';
-        } catch {
-          printStatus = 'Auto print blocked · use Print button';
-        }
-      }
+      const shouldAutoPrint = SET.pr?.auto !== false;
+      let printStatus = shouldAutoPrint ? 'Sent to printer' : 'Receipt ready';
+      let printTriggered = false;
 
       if (quickNext) {
         this.setState({
@@ -793,7 +789,6 @@ class MainBase extends React.Component<any, any> {
           confirmKey: null,
           undo: null,
         });
-        setTimeout(() => document.getElementById('pos-search')?.focus(), 50);
       } else {
         this.setState({
           screen: 'done',
@@ -818,6 +813,34 @@ class MainBase extends React.Component<any, any> {
       }
 
       this.playSound('ok');
+
+      if (shouldAutoPrint) {
+        try {
+          printSaleReceiptDirect(completedSale, paper, false);
+          printTriggered = true;
+          void printersApi
+            .logPrintJob({
+              printerId: SET.pr?.defaultReceiptPrinterId || null,
+              documentType: 'receipt',
+              referenceLabel: `Bill #${completedSale.billNo}`,
+              mediaSize: `${paper}mm`,
+              copies: SET.pr?.copies ? 2 : 1,
+              saleId: completedSale.id || null,
+              status: 'dialog_opened',
+            })
+            .catch(() => {});
+        } catch {
+          printStatus = 'Auto print blocked · use Print button';
+          if (this._mounted) {
+            this.setState({ lastPrintStatus: printStatus });
+          }
+        }
+      }
+
+      if (quickNext && !printTriggered) {
+        setTimeout(() => document.getElementById('pos-search')?.focus(), 50);
+      }
+
       // Refresh stock quantities, categories, held bills, and next bill number from DB
       this.refreshCatalogAndMeta();
       return { ok: true };
@@ -1394,6 +1417,17 @@ class MainBase extends React.Component<any, any> {
         try {
           const msg = printSaleReceiptDirect(lastSale, paper, false);
           self.setState({ lastPrintStatus: msg });
+          void printersApi
+            .logPrintJob({
+              printerId: SET.pr?.defaultReceiptPrinterId || null,
+              documentType: 'receipt',
+              referenceLabel: `Bill #${lastSale.billNo}`,
+              mediaSize: `${paper}mm`,
+              copies: SET.pr?.copies ? 2 : 1,
+              saleId: lastSale.id || null,
+              status: 'dialog_opened',
+            })
+            .catch(() => {});
         } catch {
           self.setState({ lastPrintStatus: 'Print blocked by browser' });
         }

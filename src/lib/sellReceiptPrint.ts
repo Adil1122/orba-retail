@@ -317,7 +317,7 @@ export function printSaleReceiptDirect(
   iframe.title = 'Print receipt';
   iframe.setAttribute('aria-hidden', 'true');
   iframe.style.cssText =
-    'position:fixed;left:-9999px;top:0;width:800px;height:600px;border:0;visibility:hidden;pointer-events:none;';
+    'position:fixed;left:-9999px;top:0;width:800px;height:600px;border:0;opacity:0;pointer-events:none;';
   document.body.appendChild(iframe);
 
   let finished = false;
@@ -354,6 +354,10 @@ export function printSaleReceiptDirect(
   const triggerPrint = () => {
     if (triggered || finished) return;
     triggered = true;
+    if (printTimer !== null) {
+      clearTimeout(printTimer);
+      printTimer = null;
+    }
     try {
       const win = iframe.contentWindow as (Window & { orbaFitReceipt?: () => void }) | null;
       if (!win) {
@@ -372,26 +376,56 @@ export function printSaleReceiptDirect(
     }
   };
 
+  const scheduleAfterLayout = () => {
+    if (finished || triggered) return;
+    const doc = iframe.contentDocument || iframe.contentWindow?.document;
+    const pendingImgs = doc
+      ? Array.from(doc.querySelectorAll('img')).filter((img) => !img.complete)
+      : [];
+    if (pendingImgs.length > 0) {
+      Promise.race([
+        Promise.all(
+          pendingImgs.map(
+            (img) =>
+              new Promise<void>((resolve) => {
+                img.addEventListener('load', () => resolve(), { once: true });
+                img.addEventListener('error', () => resolve(), { once: true });
+              })
+          )
+        ),
+        new Promise<void>((resolve) => setTimeout(resolve, 200)),
+      ]).then(() => {
+        if (!finished && !triggered) {
+          requestAnimationFrame(() => triggerPrint());
+        }
+      });
+      return;
+    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => triggerPrint());
+    });
+  };
+
   try {
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
     if (!doc || !iframe.contentWindow) {
       cleanup();
       throw new Error('Could not initialize print frame.');
     }
+    iframe.addEventListener(
+      'load',
+      () => {
+        scheduleAfterLayout();
+      },
+      { once: true }
+    );
     doc.open();
     doc.write(html);
     doc.close();
 
-    iframe.addEventListener(
-      'load',
-      () => {
-        if (finished) return;
-        if (printTimer !== null) clearTimeout(printTimer);
-        printTimer = setTimeout(triggerPrint, 80);
-      },
-      { once: true }
-    );
-    printTimer = setTimeout(triggerPrint, 180);
+    // Schedule promptly after doc.close() in case load fired synchronously
+    scheduleAfterLayout();
+    printTimer = setTimeout(triggerPrint, 120);
 
     return `Print dialog opened (${media}mm thermal receipt).`;
   } catch (err: any) {

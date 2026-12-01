@@ -111,7 +111,7 @@ const DEFAULT_RECEIPT_PRINT_DESIGN: ReceiptPrintDesign = {
 const DEFAULT_RECEIPT_SETTINGS: ReceiptSettingsRecord = {
   paperWidthMm: 80,
   copies: 1,
-  autoPrint: false,
+  autoPrint: true,
   quickNextSale: true,
   showLogo: true,
   logoImage: null,
@@ -243,7 +243,7 @@ export class PrintersService {
           ? 'landscape'
           : 'portrait',
       defaultCopies: Math.max(1, Number(row.default_copies ?? ext.defaultCopies ?? 1)),
-      autoPrint: Boolean(row.auto_print ?? ext.autoPrint ?? false),
+      autoPrint: (row.auto_print ?? ext.autoPrint) !== false,
       quickNextSale: (row.quick_next_sale ?? ext.quickNextSale) !== false,
       networkHost: row.network_host ?? ext.networkHost ?? null,
       networkPort: row.network_port != null ? Number(row.network_port) : ext.networkPort ?? null,
@@ -356,6 +356,10 @@ export class PrintersService {
     const receiptSettings: ReceiptSettingsRecord = {
       ...DEFAULT_RECEIPT_SETTINGS,
       ...storedRc,
+      autoPrint:
+        storedRc.autoPrint === false && storedRc.autoPrintExplicit === true
+          ? false
+          : true,
       ...(rt
         ? {
             showLogo: rt.show_logo ?? storedRc.showLogo ?? true,
@@ -803,7 +807,19 @@ export class PrintersService {
     const admin = this.supabase.getAdminClient();
 
     // Always persist full receipt settings into business_settings.settings_payload
-    await this._writeSettingsPayload(ctx.businessId, { receipt_settings: dto });
+    const existingPayload = await this._readSettingsPayload(ctx.businessId);
+    const existingRc =
+      existingPayload.receipt_settings && typeof existingPayload.receipt_settings === 'object'
+        ? existingPayload.receipt_settings
+        : {};
+    const autoPrintExplicit =
+      dto.autoPrintExplicit === true || existingRc.autoPrintExplicit === true;
+    await this._writeSettingsPayload(ctx.businessId, {
+      receipt_settings: {
+        ...dto,
+        ...(autoPrintExplicit ? { autoPrintExplicit: true } : {}),
+      },
+    });
 
     // Also sync to public.receipt_templates when table/columns exist
     const { data: existing } = await admin

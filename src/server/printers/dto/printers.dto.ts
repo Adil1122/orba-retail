@@ -53,6 +53,7 @@ export interface UpdateReceiptSettingsDto {
   footerText: string;
   language: 'en' | 'ur' | 'bilingual';
   printDesign?: ReceiptPrintDesign;
+  autoPrintExplicit?: boolean;
 }
 
 export interface SaveLabelTemplateDto {
@@ -183,7 +184,7 @@ export function validateSavePrinterDto(body: Record<string, unknown>): SavePrint
     marginsMm,
     orientation,
     defaultCopies,
-    autoPrint: Boolean(body.autoPrint),
+    autoPrint: body.autoPrint !== false,
     quickNextSale: body.quickNextSale !== false,
     networkHost: hostRaw ? hostRaw.slice(0, 120) : null,
     networkPort,
@@ -241,7 +242,7 @@ export function validateReceiptSettingsDto(body: Record<string, unknown>): Updat
   return {
     paperWidthMm,
     copies,
-    autoPrint: Boolean(body.autoPrint),
+    autoPrint: body.autoPrint !== false,
     quickNextSale: body.quickNextSale !== false,
     showLogo: body.showLogo !== false,
     logoImage,
@@ -256,6 +257,7 @@ export function validateReceiptSettingsDto(body: Record<string, unknown>): Updat
       'Shukriya! Please visit again.',
     language,
     printDesign,
+    ...(body.autoPrintExplicit === true ? { autoPrintExplicit: true } : {}),
   };
 }
 

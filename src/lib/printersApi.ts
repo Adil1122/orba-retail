@@ -53,6 +53,7 @@ export interface ReceiptSettingsProfile {
   footerText: string;
   language: 'en' | 'ur' | 'bilingual';
   printDesign?: ReceiptPrintDesign;
+  autoPrintExplicit?: boolean;
 }
 
 export interface LabelTemplateProfile {
@@ -139,7 +140,7 @@ export function applyPrintersBootstrapToRuntime(data: PrintersBootstrapResponse)
   SET.pr = {
     ...(SET.pr || {}),
     paper: effectivePaper,
-    auto: Boolean(rc?.autoPrint ?? rp?.autoPrint ?? false),
+    auto: (rc?.autoPrint ?? rp?.autoPrint) !== false,
     quickNext: (rc?.quickNextSale ?? rp?.quickNextSale) !== false,
     copies: (rc?.copies ?? rp?.defaultCopies ?? 1) >= 2,
     copiesCount: Math.max(1, Number(rc?.copies ?? rp?.defaultCopies ?? 1)),
