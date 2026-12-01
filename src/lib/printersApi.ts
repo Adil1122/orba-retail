@@ -28,6 +28,15 @@ export interface PrinterProfile {
   updatedAt: string;
 }
 
+export interface ReceiptPrintDesign {
+  name: string;
+  contact: string;
+  font: 'compact' | 'standard' | 'large';
+  rule: 'dashed' | 'solid';
+  align: 'center' | 'left';
+  emphasis: boolean;
+}
+
 export interface ReceiptSettingsProfile {
   paperWidthMm: 58 | 80 | 210;
   copies: number;
@@ -43,6 +52,7 @@ export interface ReceiptSettingsProfile {
   topLine: string;
   footerText: string;
   language: 'en' | 'ur' | 'bilingual';
+  printDesign?: ReceiptPrintDesign;
 }
 
 export interface LabelTemplateProfile {
@@ -76,6 +86,7 @@ export interface PrintJobEntry {
   mediaSize: string;
   copies: number;
   status: string;
+  saleId?: string | null;
   createdAt: string;
 }
 
@@ -152,6 +163,14 @@ export function applyPrintersBootstrapToRuntime(data: PrintersBootstrapResponse)
     top: rc?.topLine || '',
     foot: rc?.footerText || 'Shukriya! Please visit again.',
     lang: rc?.language === 'bilingual' ? 'both' : rc?.language || 'en',
+    printDesign: rc?.printDesign || {
+      name: '',
+      contact: '',
+      font: 'standard',
+      rule: 'dashed',
+      align: 'center',
+      emphasis: false,
+    },
   };
 
   if (data.shop?.name) {

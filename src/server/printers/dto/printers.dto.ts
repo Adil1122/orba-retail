@@ -28,6 +28,15 @@ export interface SavePrinterDto {
   isActive: boolean;
 }
 
+export interface ReceiptPrintDesign {
+  name: string;
+  contact: string;
+  font: 'compact' | 'standard' | 'large';
+  rule: 'dashed' | 'solid';
+  align: 'center' | 'left';
+  emphasis: boolean;
+}
+
 export interface UpdateReceiptSettingsDto {
   paperWidthMm: 58 | 80 | 210;
   copies: number;
@@ -43,6 +52,7 @@ export interface UpdateReceiptSettingsDto {
   topLine: string;
   footerText: string;
   language: 'en' | 'ur' | 'bilingual';
+  printDesign?: ReceiptPrintDesign;
 }
 
 export interface SaveLabelTemplateDto {
@@ -212,6 +222,22 @@ export function validateReceiptSettingsDto(body: Record<string, unknown>): Updat
         : (rawLang as 'ur' | 'bilingual')
       : 'en';
 
+  const rawPd =
+    body.printDesign && typeof body.printDesign === 'object'
+      ? (body.printDesign as Record<string, unknown>)
+      : null;
+  const pdFont = String(rawPd?.font || 'standard').toLowerCase();
+  const pdRule = String(rawPd?.rule || 'dashed').toLowerCase();
+  const pdAlign = String(rawPd?.align || 'center').toLowerCase();
+  const printDesign: ReceiptPrintDesign = {
+    name: String(rawPd?.name || '').trim().slice(0, 60),
+    contact: String(rawPd?.contact || '').trim().slice(0, 120),
+    font: pdFont === 'compact' || pdFont === 'large' ? pdFont : 'standard',
+    rule: pdRule === 'solid' ? 'solid' : 'dashed',
+    align: pdAlign === 'left' ? 'left' : 'center',
+    emphasis: Boolean(rawPd?.emphasis),
+  };
+
   return {
     paperWidthMm,
     copies,
@@ -229,6 +255,7 @@ export function validateReceiptSettingsDto(body: Record<string, unknown>): Updat
       String(body.footerText || 'Shukriya! Please visit again.').trim().slice(0, 240) ||
       'Shukriya! Please visit again.',
     language,
+    printDesign,
   };
 }
 

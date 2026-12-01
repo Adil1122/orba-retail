@@ -639,4 +639,38 @@ dialog.sf-dialog,#orba-v21-dialog,#fw-bag-dialog,#fw-variant-dialog,#orba-help-d
   }
 }
 
+/* --- Reference Printers module parity (Style #37 / #38) --- */
+#orba-print-studio input[type="file"] {
+  font-size: 12px;
+}
+#orba-print-studio iframe {
+  border: 0;
+  background: #ffffff;
+  max-width: 100%;
+  flex-shrink: 0;
+  box-shadow: 0 2px 9px #16266020;
+}
+.zyro-sec-scope .zyro-printers-page .df-service-heading h1 {
+  font-weight: 600;
+}
+.zyro-sec-scope .zyro-printers-page h2,
+.zyro-sec-scope .zyro-printers-page h3 {
+  font-weight: 600;
+}
+.zyro-sec-scope .zyro-printers-page button {
+  font-weight: 500;
+  cursor: pointer;
+}
+.zyro-sec-scope .zyro-printers-page [aria-label="Labels and printers workspace"] button[aria-pressed="true"],
+.zyro-sec-scope .zyro-printers-page .zyro-printer-primary-btn,
+.zyro-sec-scope .zyro-printers-page .pd-entry {
+  font-weight: 600;
+}
+@keyframes zyro-printer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+
 

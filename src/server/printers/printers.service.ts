@@ -17,6 +17,7 @@ import {
   type PrinterConnectionType,
   type PrinterPurpose,
   type PrintOrientation,
+  type ReceiptPrintDesign,
   type SaveLabelTemplateDto,
   type SavePrinterDto,
   type UpdateReceiptSettingsDto,
@@ -60,6 +61,7 @@ export interface ReceiptSettingsRecord {
   topLine: string;
   footerText: string;
   language: 'en' | 'ur' | 'bilingual';
+  printDesign?: ReceiptPrintDesign;
 }
 
 export interface LabelTemplateRecord {
@@ -93,8 +95,18 @@ export interface PrintJobRecord {
   mediaSize: string;
   copies: number;
   status: string;
+  saleId?: string | null;
   createdAt: string;
 }
+
+const DEFAULT_RECEIPT_PRINT_DESIGN: ReceiptPrintDesign = {
+  name: '',
+  contact: '',
+  font: 'standard',
+  rule: 'dashed',
+  align: 'center',
+  emphasis: false,
+};
 
 const DEFAULT_RECEIPT_SETTINGS: ReceiptSettingsRecord = {
   paperWidthMm: 80,
@@ -111,6 +123,7 @@ const DEFAULT_RECEIPT_SETTINGS: ReceiptSettingsRecord = {
   topLine: '',
   footerText: 'Shukriya! Please visit again.',
   language: 'en',
+  printDesign: DEFAULT_RECEIPT_PRINT_DESIGN,
 };
 
 const DEFAULT_LABEL_TEMPLATE: LabelTemplateRecord = {
@@ -370,6 +383,12 @@ export class PrintersService {
             : defaultReceiptPrinter?.paperWidthMm === 210
               ? 210
               : 80,
+      printDesign: {
+        ...DEFAULT_RECEIPT_PRINT_DESIGN,
+        ...(storedRc.printDesign && typeof storedRc.printDesign === 'object'
+          ? storedRc.printDesign
+          : {}),
+      },
     };
 
     let labelTemplates: LabelTemplateRecord[] = [];
@@ -391,7 +410,8 @@ export class PrintersService {
         referenceLabel: j.metadata?.referenceLabel || j.document_type || 'Print job',
         mediaSize: j.media_size || j.metadata?.mediaSize || '80mm',
         copies: Number(j.copies || j.metadata?.copies || 1),
-        status: j.status || 'completed',
+        status: j.metadata?.browserStatus || j.status || 'dialog_opened',
+        saleId: j.metadata?.saleId || null,
         createdAt: j.created_at,
       }));
     } else if (Array.isArray(payload.recent_print_jobs)) {
@@ -423,6 +443,34 @@ export class PrintersService {
   async createPrinter(ctx: SellContext, dto: SavePrinterDto) {
     assertCanManage(ctx);
     const admin = this.supabase.getAdminClient();
+
+    // Prevent duplicate printer records for the same shop + name + purpose
+    const { data: existingRows } = await admin
+      .from('printers')
+      .select('*')
+      .eq('business_id', ctx.businessId);
+    const existingPayload = await this._readSettingsPayload(ctx.businessId);
+    const existingExtras: Record<string, any> =
+      existingPayload.printer_extras && typeof existingPayload.printer_extras === 'object'
+        ? existingPayload.printer_extras
+        : {};
+    const targetKey = dto.name.trim().toLowerCase();
+    const duplicate = (existingRows || []).find((row: any) => {
+      if (row.deleted_at) return false;
+      const mapped = this._mapPrinterRow(row, existingExtras);
+      return mapped.name.trim().toLowerCase() === targetKey && mapped.purpose === dto.purpose;
+    });
+    if (duplicate?.id) {
+      const updated = await this.updatePrinter(ctx, duplicate.id, {
+        ...dto,
+        isActive: true,
+      });
+      const matched = updated.bootstrap.printers.find((p) => p.id === duplicate.id);
+      return {
+        printer: matched || this._mapPrinterRow(duplicate, existingExtras),
+        bootstrap: updated.bootstrap,
+      };
+    }
 
     // If setting default, clear previous default for the same role first
     if (dto.isDefault) {
@@ -927,6 +975,7 @@ export class PrintersService {
       mediaSize: dto.mediaSize,
       copies: dto.copies,
       status: dto.status,
+      saleId: dto.saleId,
       createdAt: now,
     };
 
