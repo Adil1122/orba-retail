@@ -29,10 +29,9 @@ import {
   CompletedSaleRecord,
 } from '@/lib/sellApi';
 import {
-  printBillInvoiceDirect,
-  downloadBillInvoice,
+  printSaleReceiptDirect,
+  downloadSaleReceipt,
 } from '@/lib/sellReceiptPrint';
-import { loadRuntimePrintConfig, printersApi } from '@/lib/printersApi';
 import { isActivePageId } from '@/lib/activeModules';
 import Complete from '@/components/pos/Complete';
 import Customer from '@/components/pos/Customer';
@@ -309,7 +308,6 @@ class MainBase extends React.Component<any, any> {
   async loadInitialData() {
     this.setState({ loadingData: true, loadError: '' });
     try {
-      void loadRuntimePrintConfig();
       const [boot, catRes, prodRes, heldRes] = await Promise.all([
         sellApi.getBootstrap(),
         sellApi.listCategories(),
@@ -730,8 +728,7 @@ class MainBase extends React.Component<any, any> {
   async handleCompleteSale(pay: any) {
     const s = this.state;
     const syncId = s.clientSyncId || makeClientSyncId();
-    const rawPaper = Number(SET.pr?.paper || 80);
-    const paper: 58 | 80 | 210 = rawPaper === 58 ? 58 : rawPaper === 210 ? 210 : 80;
+    const paper = Number(SET.pr?.paper) === 58 ? 58 : 80;
 
     try {
       const res = await sellApi.completeSale({
@@ -739,7 +736,7 @@ class MainBase extends React.Component<any, any> {
         customerId: s.customer?.id || null,
         heldBillId: s.activeHeldBillId || null,
         notes: s.billNote ? s.billNote.trim() : null,
-        renderFormat: paper === 58 ? 'thermal_58mm' : paper === 210 ? 'a4' : 'thermal_80mm',
+        renderFormat: paper === 58 ? 'thermal_58mm' : 'thermal_80mm',
         billDiscount: s.discount
           ? {
               mode: s.discount.mode,
@@ -768,17 +765,8 @@ class MainBase extends React.Component<any, any> {
       let printStatus = 'Receipt ready';
       if (SET.pr?.auto) {
         try {
-          printBillInvoiceDirect(completedSale, paper, false);
-          printStatus = 'Print dialog opened';
-          void printersApi.logPrintJob({
-            printerId: SET.pr?.defaultReceiptPrinterId || null,
-            documentType: paper === 210 ? 'invoice' : 'receipt',
-            referenceLabel: `Bill #${completedSale.billNo}`,
-            mediaSize: paper === 210 ? 'A4' : `${paper}mm`,
-            copies: Number(SET.pr?.copiesCount || (SET.pr?.copies ? 2 : 1)),
-            saleId: completedSale.id || null,
-            status: 'dialog_opened',
-          });
+          printSaleReceiptDirect(completedSale, paper, false);
+          printStatus = 'Sent to printer';
         } catch {
           printStatus = 'Auto print blocked · use Print button';
         }
@@ -1402,39 +1390,19 @@ class MainBase extends React.Component<any, any> {
       quickChange: lastSale ? 'Give change: Rs ' + n(lastSale.change) : '',
       quickPrintLast: () => {
         if (!lastSale) return;
-        const rawPaper = Number(SET.pr?.paper || 80);
-        const paper: 58 | 80 | 210 = rawPaper === 58 ? 58 : rawPaper === 210 ? 210 : 80;
+        const paper = Number(SET.pr?.paper) === 58 ? 58 : 80;
         try {
-          const msg = printBillInvoiceDirect(lastSale, paper, false);
+          const msg = printSaleReceiptDirect(lastSale, paper, false);
           self.setState({ lastPrintStatus: msg });
-          void printersApi.logPrintJob({
-            printerId: SET.pr?.defaultReceiptPrinterId || null,
-            documentType: paper === 210 ? 'invoice' : 'receipt',
-            referenceLabel: `Bill #${lastSale.billNo}`,
-            mediaSize: paper === 210 ? 'A4' : `${paper}mm`,
-            copies: Number(SET.pr?.copiesCount || (SET.pr?.copies ? 2 : 1)),
-            saleId: lastSale.id || null,
-            status: 'dialog_opened',
-          });
         } catch {
           self.setState({ lastPrintStatus: 'Print blocked by browser' });
         }
       },
       quickDownloadLast: () => {
         if (!lastSale) return;
-        const rawPaper = Number(SET.pr?.paper || 80);
-        const paper: 58 | 80 | 210 = rawPaper === 58 ? 58 : rawPaper === 210 ? 210 : 80;
-        downloadBillInvoice(lastSale, paper, false);
+        const paper = Number(SET.pr?.paper) === 58 ? 58 : 80;
+        downloadSaleReceipt(lastSale, paper, false);
         self.showToast('ok', 'Receipt #' + lastSale.billNo + ' downloaded');
-        void printersApi.logPrintJob({
-          printerId: SET.pr?.defaultReceiptPrinterId || null,
-          documentType: paper === 210 ? 'invoice' : 'receipt',
-          referenceLabel: `Bill #${lastSale.billNo}`,
-          mediaSize: paper === 210 ? 'A4' : `${paper}mm`,
-          copies: Number(SET.pr?.copiesCount || (SET.pr?.copies ? 2 : 1)),
-          saleId: lastSale.id || null,
-          status: 'downloaded',
-        });
       },
       quickViewBill: () => {
         if (!lastSale) return;

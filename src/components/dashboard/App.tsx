@@ -80,15 +80,28 @@ const QUICK_JUMP_MODULES = [
   { id: 'printers', title: 'Printers', sub: 'Configure receipt/label printers, templates, and test prints', d: ICONS.printer },
 ];
 
+const STOCK_SUBPAGE_IDS = new Set(['additem', 'addstock', 'categories']);
+
+function normalizePageId(page: string | undefined): string {
+  if (!page) return '';
+  return page === 'inv' ? 'stock' : page;
+}
+
+function isAllowedShellPage(page: string | undefined): boolean {
+  const norm = normalizePageId(page);
+  return isActivePageId(norm) || STOCK_SUBPAGE_IDS.has(norm);
+}
+
 function resolveSafeActivePage(requestedPage: string | undefined, role: string): string {
-  if (requestedPage && isActivePageId(requestedPage)) {
-    if (role === 'inventory' && (requestedPage === 'sell' || requestedPage === 'bills')) {
+  const norm = normalizePageId(requestedPage);
+  if (norm && isAllowedShellPage(norm)) {
+    if (role === 'inventory' && (norm === 'sell' || norm === 'bills')) {
       return 'stock';
     }
-    if (role === 'cashier' && (requestedPage === 'additem' || requestedPage === 'addstock' || requestedPage === 'categories')) {
+    if (role === 'cashier' && STOCK_SUBPAGE_IDS.has(norm)) {
       return 'sell';
     }
-    return requestedPage;
+    return norm;
   }
   return defaultActivePageForRole(role);
 }
@@ -133,7 +146,7 @@ class AppBase extends React.Component<any, any> {
     setSectionNavigator((page: string, opts?: any) => {
       this.onNavigateSection(page, opts);
     });
-    if (this.props?.page && !isActivePageId(this.props.page)) {
+    if (this.props?.page && !isAllowedShellPage(this.props.page)) {
       this.syncUrl(this.state.page);
     }
   }
@@ -174,11 +187,11 @@ class AppBase extends React.Component<any, any> {
 
   onNavigateSection(page: string, o?: any) {
     const opts = o || {};
-    let targetPage = page;
-    if (page === 'settings' && opts.section === 'printer') {
+    let targetPage = normalizePageId(page);
+    if (targetPage === 'settings' && opts.section === 'printer') {
       targetPage = 'printers';
     }
-    if (!isActivePageId(targetPage)) {
+    if (!isAllowedShellPage(targetPage)) {
       return;
     }
     const safePage = resolveSafeActivePage(targetPage, this.state.role || 'owner');
@@ -215,8 +228,9 @@ class AppBase extends React.Component<any, any> {
   }
 
   go(id: string) {
-    if (!isActivePageId(id)) return;
-    const safe = resolveSafeActivePage(id, this.state.role || 'owner');
+    const norm = normalizePageId(id);
+    if (!isAllowedShellPage(norm)) return;
+    const safe = resolveSafeActivePage(norm, this.state.role || 'owner');
     this.setState({
       page: safe,
       bill: null,
@@ -368,11 +382,11 @@ class AppBase extends React.Component<any, any> {
     }));
 
     const pageOk =
-      isActivePageId(s.page) &&
+      isAllowedShellPage(s.page) &&
       (s.page === 'additem' || s.page === 'addstock'
         ? role !== 'cashier'
         : s.page === 'categories'
-          ? role === 'owner'
+          ? role !== 'cashier'
           : s.page === 'sell' || s.page === 'bills'
             ? role !== 'inventory'
             : true);
@@ -557,7 +571,7 @@ class AppBase extends React.Component<any, any> {
       roleInv: role === 'owner' ? 'owner' : role === 'cashier' ? 'cashier' : 'inventory',
       sdemoSel: s.sdemo,
       showAddItem: s.page === 'additem' && role !== 'cashier',
-      showCats: s.page === 'categories' && role === 'owner',
+      showCats: s.page === 'categories' && role !== 'cashier',
       kitSel: p.kit || 'clothing',
       idemoSel: s.idemo,
       cdemoSel: s.cdemo,

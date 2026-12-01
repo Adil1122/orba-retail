@@ -5,8 +5,7 @@ import React from 'react';
 import { dcStyle, dcStr } from '@/lib/dcRuntime';
 import { ICONS, METHODS, SET, STATUS, n, openBoard, rz } from '@/lib/common';
 import Receipt80 from '@/components/pos/Receipt80';
-import { downloadBillInvoice, printBillInvoiceDirect } from '@/lib/sellReceiptPrint';
-import { loadRuntimePrintConfig, printersApi } from '@/lib/printersApi';
+import { downloadSaleReceipt, printSaleReceiptDirect } from '@/lib/sellReceiptPrint';
 
 const DEFAULT_PROPS: Record<string, any> = {
   w: 1280,
@@ -20,13 +19,7 @@ class CompleteBase extends React.Component<any, any> {
 
   constructor(props) {
     super(props);
-    this.state = { printing: false, prints: 0, billMessage: '', cfgRev: 0 };
-  }
-
-  componentDidMount() {
-    void loadRuntimePrintConfig().then(() => {
-      this.setState((prev: any) => ({ cfgRev: (prev?.cfgRev || 0) + 1 }));
-    });
+    this.state = { printing: false, prints: 0, billMessage: '' };
   }
 
   renderVals() {
@@ -76,8 +69,7 @@ class CompleteBase extends React.Component<any, any> {
             : 'Paid via ' + sale.method + '.';
     var asideW = W < 1200 ? 340 : 400;
     var rScale = W < 1200 ? 0.9 : 1;
-    var rawPaper = Number(SET.pr?.paper || 80);
-    var paperMm: 58 | 80 | 210 = rawPaper === 58 ? 58 : rawPaper === 210 ? 210 : 80;
+    var paperMm: 58 | 80 = Number(SET.pr?.paper) === 58 ? 58 : 80;
 
     return {
       saleTime: sale.time || '',
@@ -117,42 +109,21 @@ class CompleteBase extends React.Component<any, any> {
       printing: s.printing,
       notPrinting: !s.printing,
       printLabel: s.prints > 0 ? 'Print receipt again' : 'Print receipt',
-      billMediaNote:
-        paperMm === 210
-          ? 'A4 invoice format · prints directly via browser dialog.'
-          : 'Thermal ' + paperMm + 'mm receipt · prints directly via browser dialog.',
+      billMediaNote: 'Thermal ' + paperMm + 'mm receipt · prints directly via browser dialog.',
       billMessageOn: !!s.billMessage,
       billMessage: s.billMessage || '',
       downloadBill: function () {
         try {
-          const msg = downloadBillInvoice(sale, paperMm, s.prints > 0);
+          const msg = downloadSaleReceipt(sale, paperMm, s.prints > 0);
           self.setState({ billMessage: msg });
-          void printersApi.logPrintJob({
-            printerId: SET.pr?.defaultReceiptPrinterId || null,
-            documentType: paperMm === 210 ? 'invoice' : 'receipt',
-            referenceLabel: `Bill #${sale.billNo}`,
-            mediaSize: paperMm === 210 ? 'A4' : `${paperMm}mm`,
-            copies: Number(SET.pr?.copiesCount || (SET.pr?.copies ? 2 : 1)),
-            saleId: sale.id || null,
-            status: 'downloaded',
-          });
         } catch (e: any) {
           self.setState({ billMessage: e?.message || 'Could not download receipt.' });
         }
       },
       print: function () {
         try {
-          const msg = printBillInvoiceDirect(sale, paperMm, s.prints > 0);
+          const msg = printSaleReceiptDirect(sale, paperMm, s.prints > 0);
           self.setState({ prints: s.prints + 1, billMessage: msg });
-          void printersApi.logPrintJob({
-            printerId: SET.pr?.defaultReceiptPrinterId || null,
-            documentType: paperMm === 210 ? 'invoice' : 'receipt',
-            referenceLabel: `Bill #${sale.billNo}`,
-            mediaSize: paperMm === 210 ? 'A4' : `${paperMm}mm`,
-            copies: Number(SET.pr?.copiesCount || (SET.pr?.copies ? 2 : 1)),
-            saleId: sale.id || null,
-            status: 'dialog_opened',
-          });
         } catch (e: any) {
           self.setState({ billMessage: e?.message || 'Could not open printer.' });
         }
