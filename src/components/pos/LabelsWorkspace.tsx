@@ -1,36 +1,31 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Barcode,
-  Check,
   Download,
-  History,
-  Layers,
-  Plus,
+  Pencil,
   Printer,
-  RefreshCw,
-  Search,
-  Settings2,
-  Tag,
-  Trash2,
-  XCircle,
+  ScanBarcode,
 } from 'lucide-react';
 import { stockApi } from '@/lib/stockApi';
 import {
   printersApi,
   type LabelMediaSize,
-  type LabelTemplateProfile,
   type PrintersBootstrapResponse,
 } from '@/lib/printersApi';
 import {
-  downloadLabelSheet,
-  printLabelsDirect,
-  renderCode128BarsSvg,
-  formatLabelAttributeLine,
-  type LabelStickerData,
-} from '@/lib/labelPrint';
+  downloadReferenceLabelDocument,
+  printReferenceLabelDocument,
+  renderReferenceLabelSvg,
+  resolveReferenceMedia,
+  type ReferenceLabelDesign,
+  type ReferenceLabelJob,
+  type ReferenceLabelJobLine,
+  type ReferenceLabelVariant,
+} from '@/lib/labelDesignEngine';
+import LabelDesignStudioDialog from './labels/LabelDesignStudioDialog';
+import BarcodePrintHistoryDialog from './labels/BarcodePrintHistoryDialog';
 
 export interface LabelsWorkspaceProps {
   size?: 'wide' | 'medium' | 'phone';
@@ -38,190 +33,63 @@ export interface LabelsWorkspaceProps {
   onNavigate?: (page: string, opts?: Record<string, any>) => void;
 }
 
-interface QueueEntry {
-  variantId: string;
-  productId: string;
-  productName: string;
-  productType: string;
-  sku: string;
-  barcode: string;
-  variantLabel: string;
-  colorName: string | null;
-  sizeName: string | null;
-  price: number;
-  salePrice: number | null;
-  available: number;
-  qty: number;
-}
+const REASON_SHORTCUTS = ['Damaged sticker', 'Missing sticker', 'Price update'] as const;
 
-const MEDIA_SIZE_OPTIONS: Array<{ id: LabelMediaSize; label: string; w: number; h: number }> = [
-  { id: '38x25', label: '38 × 25 mm (Thermal)', w: 38, h: 25 },
-  { id: '38.1x25.4', label: '38.1 × 25.4 mm (1.5 × 1 in)', w: 38.1, h: 25.4 },
-  { id: '50x25', label: '50 × 25 mm (Wide)', w: 50, h: 25 },
-  { id: '50x30', label: '50 × 30 mm (Large)', w: 50, h: 30 },
-  { id: 'A4', label: 'A4 Sheet (24-up stickers)', w: 210, h: 297 },
-];
-
-function StickerLiveCard({
-  item,
-  template,
-}: {
-  item: LabelStickerData;
-  template: Partial<LabelTemplateProfile> & { mediaSize: LabelMediaSize };
-}) {
-  const code = (item.barcode || item.sku || '000000').trim();
-  const attr = formatLabelAttributeLine(item, {
-    showColor: template.showColor,
-    showSize: template.showSize,
-    showSku: template.showSku,
-  });
-  const hasSale =
-    template.showSalePrice !== false &&
-    item.salePrice != null &&
-    Number(item.salePrice) > 0 &&
-    Number(item.salePrice) < Number(item.price || 0);
-  const priceDisplay = hasSale ? Number(item.salePrice) : Number(item.price || 0);
-
-  return (
-    <div
-      style={{
-        width: '214px',
-        minHeight: '132px',
-        padding: '9px 10px',
-        borderRadius: '10px',
-        background: '#FFFFFF',
-        border: '1px dashed #8A8276',
-        color: '#111111',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        gap: '4px',
-        boxShadow: '0 2px 8px rgba(12,20,50,0.06)',
-      }}
-    >
-      <div>
-        {template.showShopName !== false ? (
-          <div
-            style={{
-              fontSize: '10px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              textAlign: 'center',
-              color: '#333333',
-            }}
-          >
-            {item.shopName}
-          </div>
-        ) : null}
-        <div
-          style={{
-            fontSize: '12px',
-            fontWeight: 700,
-            textAlign: 'center',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}
-        >
-          {item.productName}
-        </div>
-        {attr ? (
-          <div
-            style={{
-              fontSize: '10.5px',
-              color: '#444444',
-              textAlign: 'center',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
-            {attr}
-          </div>
-        ) : null}
-      </div>
-
-      <div style={{ height: '38px', width: '100%', overflow: 'hidden' }}>
-        <img
-          src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderCode128BarsSvg(code, 34, '100%'))}`}
-          alt={`Barcode ${code}`}
-          style={{ width: '100%', height: '38px', display: 'block' }}
-        />
-      </div>
-
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'baseline',
-          justifyContent: 'space-between',
-          gap: '6px',
-        }}
-      >
-        <span style={{ fontFamily: 'monospace', fontSize: '10px', fontWeight: 700 }}>
-          {template.showBarcodeText !== false ? code : ''}
-        </span>
-        {template.showPrice !== false ? (
-          <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: '4px' }}>
-            {hasSale ? (
-              <span style={{ fontSize: '9.5px', textDecoration: 'line-through', color: '#666' }}>
-                Rs {Number(item.price || 0).toLocaleString()}
-              </span>
-            ) : null}
-            <span style={{ fontSize: '12.5px', fontWeight: 800 }}>
-              Rs {priceDisplay.toLocaleString()}
-            </span>
-          </span>
-        ) : null}
-      </div>
-    </div>
-  );
+function sourceTypeLabel(raw: string | null | undefined): string {
+  switch (String(raw || '').toLowerCase()) {
+    case 'receive':
+      return 'Stock receipt';
+    case 'carton':
+      return 'Carton intake';
+    case 'price_change':
+      return 'Price update';
+    case 'reprint':
+      return 'Replacement';
+    case 'manual':
+    default:
+      return 'Stock batch';
+  }
 }
 
 export default function LabelsWorkspace({ size, onToast, onNavigate }: LabelsWorkspaceProps) {
   const isPhone = size === 'phone';
-  const [tab, setTab] = useState<'pending' | 'generate' | 'templates' | 'history'>('pending');
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
+  const [savingDesign, setSavingDesign] = useState(false);
 
+  // Live backend state (Stock + Printers)
   const [printBoot, setPrintBoot] = useState<PrintersBootstrapResponse | null>(null);
   const [batches, setBatches] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [barcodes, setBarcodes] = useState<any[]>([]);
 
-  // Active template selection
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  // Reference Labels workspace state (mirrors SetPrinter oi3 state)
+  const [mode, setMode] = useState<'stock' | 'quick'>('stock');
+  const [selectedBatchId, setSelectedBatchId] = useState<string>('');
+  const [articleFilterId, setArticleFilterId] = useState<string>('');
+  const [query, setQuery] = useState<string>('');
+  const [selectedVariantId, setSelectedVariantId] = useState<string>('');
+  const [copiesStr, setCopiesStr] = useState<string>('1');
+  const [reason, setReason] = useState<string>('');
 
-  // Generate Labels state
-  const [prodSearch, setProdSearch] = useState('');
-  const [selectedProductId, setSelectedProductId] = useState<string>('');
-  const [queue, setQueue] = useState<QueueEntry[]>([]);
-  const [batchNote, setBatchNote] = useState('');
+  // Label design studio state (loaded from default label template in DB)
+  const [labelDesign, setLabelDesign] = useState<ReferenceLabelDesign>({
+    header: 'product',
+    brand: '',
+    weight: 'bold',
+    price: false,
+  });
+  const [designModalOpen, setDesignModalOpen] = useState(false);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
 
-  // Pending batch inspection
-  const [activeBatchId, setActiveBatchId] = useState<string | null>(null);
+  // Active job & reconciliation workflow (Step 3 · Confirm output)
+  const [sessionJobs, setSessionJobs] = useState<ReferenceLabelJob[]>([]);
+  const [confirmCounts, setConfirmCounts] = useState<Record<string, string>>({});
+  const jobSeqRef = useRef(0);
 
-  // Template editor form
-  const [tplName, setTplName] = useState('');
-  const [tplMedia, setTplMedia] = useState<LabelMediaSize>('38x25');
-  const [tplDpi, setTplDpi] = useState<203 | 300>(203);
-  const [tplMargins, setTplMargins] = useState('1');
-  const [tplShowShop, setTplShowShop] = useState(true);
-  const [tplShowSku, setTplShowSku] = useState(true);
-  const [tplShowSize, setTplShowSize] = useState(true);
-  const [tplShowColor, setTplShowColor] = useState(true);
-  const [tplShowPrice, setTplShowPrice] = useState(true);
-  const [tplShowSalePrice, setTplShowSalePrice] = useState(true);
-  const [tplShowBarcodeText, setTplShowBarcodeText] = useState(true);
-  const [tplIsDefault, setTplIsDefault] = useState(true);
-
-  // Barcode assignment form
-  const [bcProdId, setBcProdId] = useState('');
-  const [bcVarId, setBcVarId] = useState('');
-  const [bcCustomCode, setBcCustomCode] = useState('');
-
+  // Local fallback toast when parent does not provide onToast
   const [localToast, setLocalToast] = useState<string | null>(null);
   const notify = useCallback(
     (msg: string) => {
@@ -250,25 +118,39 @@ export default function LabelsWorkspace({ size, onToast, onNavigate }: LabelsWor
 
     if (pRes.ok && pRes.data) {
       setPrintBoot(pRes.data);
-      setSelectedTemplateId((prev) => prev || pRes.data!.defaultLabelTemplate.id);
+      const tpl = pRes.data.defaultLabelTemplate;
+      if (tpl) {
+        setLabelDesign({
+          header: tpl.designHeader || 'product',
+          brand: tpl.designBrand || '',
+          weight: tpl.designWeight || 'bold',
+          price: tpl.id === 'default-38x25' ? false : Boolean(tpl.showPrice),
+        });
+      }
     }
+
     if (bRes.ok) {
       const list = bRes.data?.batches || [];
       setBatches(list);
-      const firstPending = list.find((x: any) => x.remainingQty > 0 && x.status !== 'cancelled');
-      setActiveBatchId((prev) => prev || firstPending?.id || null);
+      const firstPending = list.find(
+        (b: any) => Number(b.remainingQty || 0) > 0 && b.status !== 'cancelled'
+      );
+      setSelectedBatchId((prev) => {
+        if (prev && list.some((b: any) => b.id === prev && Number(b.remainingQty || 0) > 0 && b.status !== 'cancelled')) {
+          return prev;
+        }
+        return firstPending?.id || '';
+      });
     } else {
       setError(bRes.error?.message || 'Could not load label batches.');
     }
+
     if (prodRes.ok) {
-      const list = prodRes.data?.products || [];
-      setProducts(list);
-      if (list.length > 0) {
-        setSelectedProductId((prev) => prev || list[0].id);
-        setBcProdId((prev) => prev || list[0].id);
-        setBcVarId((prev) => prev || list[0].variants?.[0]?.id || '');
-      }
+      setProducts(prodRes.data?.products || []);
+    } else if (!bRes.ok) {
+      setError((prev) => prev || prodRes.error?.message || 'Could not load Stock products.');
     }
+
     if (bcRes.ok) {
       setBarcodes(bcRes.data?.barcodes || []);
     }
@@ -278,1734 +160,1334 @@ export default function LabelsWorkspace({ size, onToast, onNavigate }: LabelsWor
     void loadAll();
   }, [loadAll]);
 
+  // Derived printer & media configuration (reuses existing Printers module settings)
   const shopName = printBoot?.shop?.name || 'ZYRO Shop';
+  const defaultLabelPrinter = printBoot?.defaultLabelPrinter || null;
+  const defaultTemplate = printBoot?.defaultLabelTemplate || null;
+  const activeMediaKey: LabelMediaSize =
+    defaultLabelPrinter?.labelMediaSize || defaultTemplate?.mediaSize || '38x25';
+  const activeDpi: 203 | 300 =
+    defaultLabelPrinter?.dpi || defaultTemplate?.dpi || 203;
 
-  const activeTemplate: LabelTemplateProfile = useMemo(() => {
-    const list = printBoot?.labelTemplates || [];
-    const found = list.find((t) => t.id === selectedTemplateId);
-    if (found) return found;
-    if (printBoot?.defaultLabelTemplate) return printBoot.defaultLabelTemplate;
-    return {
-      id: 'default-38x25',
-      name: 'Standard Retail Sticker (38 × 25 mm)',
-      mediaSize: printBoot?.defaultLabelPrinter?.labelMediaSize || '38x25',
-      labelWidthMm: 38,
-      labelHeightMm: 25,
-      dpi: printBoot?.defaultLabelPrinter?.dpi || 203,
-      barcodeFormat: 'CODE128',
-      marginsMm: 1,
-      showShopName: true,
-      showSku: true,
-      showSize: true,
-      showColor: true,
-      showPrice: true,
-      showSalePrice: true,
-      showBarcodeText: true,
-      isDefault: true,
-      updatedAt: '',
-    };
-  }, [printBoot, selectedTemplateId]);
+  const activeMedia = useMemo(
+    () => resolveReferenceMedia(activeMediaKey, activeDpi),
+    [activeMediaKey, activeDpi]
+  );
+
+  // Flatten all active Stock product variants into the searchable reference catalogue
+  const allVariants = useMemo<ReferenceLabelVariant[]>(() => {
+    const out: ReferenceLabelVariant[] = [];
+    for (const p of products) {
+      if (p.isActive === false || p.archivedAt) continue;
+      const pVars = Array.isArray(p.variants) ? p.variants : [];
+      for (const v of pVars) {
+        const code = String(v.barcode || v.sku || p.sku || '').trim();
+        if (!code) continue;
+        out.push({
+          variantId: v.id,
+          productId: p.id,
+          name: p.name || 'Article',
+          alias: v.sku || p.sku || '',
+          colour: v.colourName || '',
+          size: v.sizeName || '',
+          code,
+          price: Number(v.sellingPrice ?? p.sellingPrice ?? 0),
+          salePrice:
+            v.salePrice != null
+              ? Number(v.salePrice)
+              : p.salePrice != null
+                ? Number(p.salePrice)
+                : null,
+          productType: p.productType || 'shoe',
+          available: Number(v.available ?? 0),
+        });
+      }
+    }
+    return out;
+  }, [products]);
+
+  const variantById = useMemo(
+    () => new Map(allVariants.map((v) => [v.variantId, v])),
+    [allVariants]
+  );
 
   const pendingBatches = useMemo(
-    () => batches.filter((b) => b.remainingQty > 0 && b.status !== 'cancelled'),
+    () => batches.filter((b) => Number(b.remainingQty || 0) > 0 && b.status !== 'cancelled'),
     [batches]
   );
-  const historyBatches = useMemo(
-    () => batches.filter((b) => b.remainingQty === 0 || b.status === 'cancelled'),
-    [batches]
-  );
-  const totalPendingStickers = useMemo(
+
+  const totalPendingCount = useMemo(
     () => pendingBatches.reduce((sum, b) => sum + Number(b.remainingQty || 0), 0),
     [pendingBatches]
   );
 
-  const filteredProducts = useMemo(() => {
-    const q = prodSearch.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
-        String(p.name || '').toLowerCase().includes(q) ||
-        String(p.sku || '').toLowerCase().includes(q) ||
-        String(p.brand || '').toLowerCase().includes(q)
+  const selectedBatch = useMemo(
+    () => pendingBatches.find((b) => b.id === selectedBatchId) || null,
+    [pendingBatches, selectedBatchId]
+  );
+
+  const selectedBatchLines = useMemo(() => {
+    if (!selectedBatch) return [];
+    return (selectedBatch.items || []).filter((it: any) => Number(it.remainingQty || 0) > 0);
+  }, [selectedBatch]);
+
+  // Quick / replacement search & matching
+  const matchedVariants = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const base = articleFilterId
+      ? allVariants.filter((v) => v.productId === articleFilterId)
+      : allVariants;
+
+    if (!q) return base;
+
+    const exact = base.filter(
+      (v) => v.code.toLowerCase() === q || v.alias.toLowerCase() === q
     );
-  }, [products, prodSearch]);
+    if (exact.length === 1) return exact;
 
-  const selectedProduct = useMemo(
-    () => products.find((p) => p.id === selectedProductId) || filteredProducts[0] || null,
-    [products, filteredProducts, selectedProductId]
+    return base.filter((v) =>
+      [v.code, v.alias, v.name, v.colour, v.size, v.productType]
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [allVariants, query, articleFilterId]);
+
+  const selectedVariant = useMemo(
+    () => variantById.get(selectedVariantId) || null,
+    [variantById, selectedVariantId]
   );
 
-  const bcProduct = useMemo(
-    () => products.find((p) => p.id === bcProdId) || null,
-    [products, bcProdId]
+  // Active unreconciled label job (blocks preparing another job until reconciled, matching reference HTML)
+  const activeJob = useMemo(
+    () => sessionJobs.find((j) => j.status === 'awaiting') || null,
+    [sessionJobs]
   );
 
-  const addVariantToQueue = (product: any, variant: any, qty = 1) => {
-    const safeQty = Math.max(1, Math.min(200, Math.round(qty)));
-    setQueue((prev) => {
-      const idx = prev.findIndex((q) => q.variantId === variant.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = { ...next[idx], qty: Math.min(200, next[idx].qty + safeQty) };
-        return next;
-      }
-      return [
-        ...prev,
-        {
-          variantId: variant.id,
-          productId: product.id,
-          productName: product.name,
-          productType: product.productType || 'shoe',
-          sku: variant.sku || product.sku || '',
-          barcode: variant.barcode || variant.sku || product.sku || '',
-          variantLabel: variant.variantName || '',
-          colorName: variant.colourName || null,
-          sizeName: variant.sizeName || null,
-          price: Number(variant.sellingPrice ?? product.sellingPrice ?? 0),
-          salePrice: variant.salePrice != null ? Number(variant.salePrice) : product.salePrice ?? null,
-          available: Number(variant.available ?? 0),
-          qty: safeQty,
-        },
-      ];
+  // Preview variant (first pending line in Stock mode, or selected variant in Quick mode)
+  const previewVariant = useMemo<ReferenceLabelVariant | null>(() => {
+    if (mode === 'stock') {
+      const firstLine = selectedBatchLines[0];
+      if (!firstLine) return null;
+      const fromStock = variantById.get(firstLine.variantId);
+      if (fromStock) return fromStock;
+      const parts = String(firstLine.variantLabel || '')
+        .split('·')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return {
+        variantId: firstLine.variantId || firstLine.id,
+        productId: '',
+        name: firstLine.productName || 'Item',
+        alias: firstLine.sku || '',
+        colour: parts[0] || '',
+        size: parts[1] || '',
+        code: firstLine.barcode || firstLine.sku || '000000',
+        price: Number(firstLine.price || 0),
+        salePrice: firstLine.salePrice != null ? Number(firstLine.salePrice) : null,
+      };
+    }
+    return selectedVariant;
+  }, [mode, selectedBatchLines, variantById, selectedVariant]);
+
+  const effectiveDesign = useMemo<ReferenceLabelDesign>(
+    () => ({
+      ...labelDesign,
+      brand: labelDesign.brand || shopName,
+    }),
+    [labelDesign, shopName]
+  );
+
+  const previewRendered = useMemo(() => {
+    if (!previewVariant) return null;
+    try {
+      const res = renderReferenceLabelSvg(previewVariant, activeMedia, effectiveDesign);
+      return {
+        ok: true as const,
+        src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(res.svg)}`,
+        text: [previewVariant.name, previewVariant.colour, previewVariant.size, previewVariant.code]
+          .filter(Boolean)
+          .join(' · '),
+      };
+    } catch (err: any) {
+      return {
+        ok: false as const,
+        error: err?.message || 'Could not generate preview for selected media.',
+      };
+    }
+  }, [previewVariant, activeMedia, effectiveDesign]);
+
+  const qtyNum = Number(copiesStr);
+  const validCopies = /^\d{1,3}$/.test(copiesStr) && qtyNum >= 1 && qtyNum <= 250;
+
+  const canPrepare = useMemo(() => {
+    if (activeJob) return false;
+    if (previewRendered && !previewRendered.ok) return false;
+    if (mode === 'stock') {
+      return Boolean(selectedBatch && Number(selectedBatch.remainingQty || 0) > 0);
+    }
+    return Boolean(selectedVariant && validCopies && reason.trim().length > 0);
+  }, [activeJob, previewRendered, mode, selectedBatch, selectedVariant, validCopies, reason]);
+
+  const prepareCount = useMemo(() => {
+    if (mode === 'stock') {
+      return Math.min(250, Number(selectedBatch?.remainingQty || 0));
+    }
+    return validCopies ? qtyNum : 0;
+  }, [mode, selectedBatch, validCopies, qtyNum]);
+
+  const labelReadyHint = useMemo(() => {
+    if (previewRendered && !previewRendered.ok) {
+      return previewRendered.error;
+    }
+    if (canPrepare) return 'Ready to prepare · verify the label preview.';
+    if (mode === 'stock') {
+      if (!selectedBatch) return 'Choose a saved stock receipt, or receive stock in Stock.';
+      return 'No pending labels in this receipt.';
+    }
+    if (!selectedVariant) return 'Select an exact colour and size.';
+    if (!validCopies) return 'Enter 1–250 copies.';
+    if (!reason.trim()) return 'Enter a replacement reason.';
+    return 'Review the details before preparing.';
+  }, [previewRendered, canPrepare, mode, selectedBatch, selectedVariant, validCopies, reason]);
+
+  const canConfirm = useMemo(() => {
+    if (!activeJob || activeJob.browserPrintOpen || reconciling) return false;
+    return activeJob.lines.every((l) => {
+      const raw = confirmCounts[l.code] ?? '';
+      return /^\d{1,3}$/.test(raw) && Number(raw) >= 0 && Number(raw) <= l.q;
     });
-  };
+  }, [activeJob, confirmCounts, reconciling]);
 
-  const addAllProductVariantsToQueue = (product: any, matchAvailableStock: boolean) => {
-    const vars = product.variants || [];
-    for (const v of vars) {
-      const qty = matchAvailableStock ? Number(v.available || 0) : 1;
-      if (qty > 0) addVariantToQueue(product, v, qty);
+  const confirmReadyHint = canConfirm
+    ? 'Ready to record actual good copies.'
+    : 'Enter a good-copy count for every line, no greater than requested. Leave unresolved if output is unknown.';
+
+  // Build ReferenceLabelJob from current selection (capped at 250 per file, matching reference oi3Job)
+  const buildJobFromSelection = useCallback((): ReferenceLabelJob => {
+    if (activeJob) {
+      throw new Error('Reconcile the previous label file first');
     }
-    notify(
-      matchAvailableStock
-        ? `Added in-stock variants of ${product.name} to queue.`
-        : `Added 1 sticker per variant of ${product.name}.`
-    );
-  };
 
-  const updateQueueQty = (variantId: string, nextQty: number) => {
-    if (nextQty <= 0) {
-      setQueue((prev) => prev.filter((q) => q.variantId !== variantId));
-      return;
+    const lines: ReferenceLabelJobLine[] = [];
+    let batchId: string | null = null;
+    let batchNumber: string | null = null;
+    let jobReason = '';
+
+    if (mode === 'stock') {
+      if (!selectedBatch) throw new Error('Choose a saved stock receipt first.');
+      batchId = selectedBatch.id;
+      batchNumber = selectedBatch.batchNumber;
+      jobReason = `${selectedBatch.batchNumber} (${sourceTypeLabel(selectedBatch.sourceType)})`;
+
+      let remainingCap = 250;
+      for (const it of selectedBatchLines) {
+        if (remainingCap <= 0) break;
+        const q = Math.min(remainingCap, Number(it.remainingQty || 0));
+        if (q <= 0) continue;
+        remainingCap -= q;
+
+        const fromStock = variantById.get(it.variantId);
+        const parts = String(it.variantLabel || '')
+          .split('·')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const variantObj: ReferenceLabelVariant = fromStock || {
+          variantId: it.variantId || it.id,
+          productId: '',
+          name: it.productName || 'Item',
+          alias: it.sku || '',
+          colour: parts[0] || '',
+          size: parts[1] || '',
+          code: it.barcode || it.sku || '000000',
+          price: Number(it.price || 0),
+          salePrice: it.salePrice != null ? Number(it.salePrice) : null,
+        };
+        const rendered = renderReferenceLabelSvg(variantObj, activeMedia, effectiveDesign);
+        lines.push({
+          itemId: it.id,
+          variantId: variantObj.variantId,
+          code: variantObj.code,
+          q,
+          name: variantObj.name,
+          variant: [variantObj.colour, variantObj.size].filter(Boolean).join(' · ') || 'One size',
+          svg: rendered.svg,
+        });
+      }
+    } else {
+      if (!selectedVariant || !validCopies || !reason.trim()) {
+        throw new Error('Choose product, 1–250 copies and reason.');
+      }
+      jobReason = reason.trim();
+      const rendered = renderReferenceLabelSvg(selectedVariant, activeMedia, effectiveDesign);
+      lines.push({
+        variantId: selectedVariant.variantId,
+        code: selectedVariant.code,
+        q: qtyNum,
+        name: selectedVariant.name,
+        variant:
+          [selectedVariant.colour, selectedVariant.size].filter(Boolean).join(' · ') || 'One size',
+        svg: rendered.svg,
+      });
     }
-    setQueue((prev) =>
-      prev.map((q) => (q.variantId === variantId ? { ...q, qty: Math.min(200, nextQty) } : q))
-    );
+
+    const total = lines.reduce((sum, l) => sum + l.q, 0);
+    if (total <= 0 || total > 250) {
+      throw new Error('Choose at most 250 pending labels per job.');
+    }
+
+    jobSeqRef.current += 1;
+    return {
+      id: `LJ-${jobSeqRef.current}`,
+      batchId,
+      batchNumber,
+      reason: jobReason,
+      media: activeMedia,
+      lines,
+      total,
+      status: 'awaiting',
+      confirmed: null,
+      created: new Date().toISOString(),
+      browserPrintOpen: false,
+      browserNote: 'File prepared · inspect actual output before confirming',
+    };
+  }, [
+    activeJob,
+    mode,
+    selectedBatch,
+    selectedBatchLines,
+    variantById,
+    selectedVariant,
+    validCopies,
+    qtyNum,
+    reason,
+    activeMedia,
+    effectiveDesign,
+  ]);
+
+  const handlePrintLabels = () => {
+    if (!canPrepare) return;
+    try {
+      const job = buildJobFromSelection();
+      job.browserPrintOpen = true;
+      job.browserNote = `Select ${defaultLabelPrinter?.name || 'your label printer'} in the print dialog. Paper output unconfirmed.`;
+
+      setSessionJobs((prev) => [...prev, job]);
+      setConfirmCounts({});
+
+      void printersApi.logPrintJob({
+        printerId: defaultLabelPrinter?.id || null,
+        documentType: 'label',
+        referenceLabel: `${job.id} · ${job.reason}`,
+        mediaSize: activeMedia.key,
+        copies: job.total,
+        labelBatchId: job.batchId,
+        status: 'dialog_opened',
+      });
+
+      printReferenceLabelDocument(job, (endReason) => {
+        setSessionJobs((prev) =>
+          prev.map((j) =>
+            j.id === job.id
+              ? {
+                  ...j,
+                  browserPrintOpen: false,
+                  browserNote:
+                    endReason === 'error'
+                      ? 'Print not opened · use Download prepared labels below'
+                      : 'Print dialog closed · inspect actual labels',
+                }
+              : j
+          )
+        );
+      });
+    } catch (err: any) {
+      notify(err?.message || 'Could not prepare labels for printing.');
+    }
   };
 
-  const buildBatchStickers = (batch: any, useRequested = false): LabelStickerData[] => {
-    return (batch.items || [])
-      .map((it: any) => {
-        const qty = useRequested ? Number(it.requestedQty || 1) : Number(it.remainingQty || it.requestedQty || 1);
+  const handleDownloadLabels = () => {
+    if (!canPrepare) return;
+    try {
+      const job = buildJobFromSelection();
+      setSessionJobs((prev) => [...prev, job]);
+      setConfirmCounts({});
+
+      downloadReferenceLabelDocument(job);
+
+      void printersApi.logPrintJob({
+        printerId: defaultLabelPrinter?.id || null,
+        documentType: 'label',
+        referenceLabel: `${job.id} · ${job.reason}`,
+        mediaSize: activeMedia.key,
+        copies: job.total,
+        labelBatchId: job.batchId,
+        status: 'downloaded',
+      });
+
+      notify('Label file prepared · reconcile physical output before retry');
+    } catch (err: any) {
+      notify(err?.message || 'Could not prepare label file.');
+    }
+  };
+
+  const handleConfirmGoodCopies = async () => {
+    if (!activeJob || !canConfirm) return;
+    setReconciling(true);
+    try {
+      const perLineCounts = activeJob.lines.map((l) => Number(confirmCounts[l.code]));
+      const totalConfirmed = perLineCounts.reduce((sum, n) => sum + n, 0);
+      const nextStatus: ReferenceLabelJob['status'] =
+        totalConfirmed === activeJob.total
+          ? 'confirmed'
+          : totalConfirmed > 0
+            ? 'partial'
+            : 'none';
+
+      // Persist reconciliation to backend Stock label_batches if this job came from a saved Stock receipt batch
+      if (activeJob.batchId) {
+        const itemCounts = activeJob.lines
+          .map((l, idx) => ({ itemId: l.itemId || '', goodCopies: perLineCounts[idx] }))
+          .filter((x) => Boolean(x.itemId));
+
+        if (itemCounts.length > 0) {
+          const updRes = await stockApi.updateLabelBatch(activeJob.batchId, {
+            action: 'reconcile',
+            itemCounts,
+          });
+          if (!updRes.ok) {
+            throw new Error(updRes.error?.message || 'Could not save reconciled label count.');
+          }
+        }
+      }
+
+      // Log operator-confirmed outcome into print_jobs audit trail
+      void printersApi.logPrintJob({
+        printerId: defaultLabelPrinter?.id || null,
+        documentType: 'label',
+        referenceLabel: `${activeJob.id} · ${activeJob.reason} (${totalConfirmed}/${activeJob.total} good)`,
+        mediaSize: activeJob.media.key,
+        copies: Math.max(1, totalConfirmed),
+        labelBatchId: activeJob.batchId,
+        status: totalConfirmed > 0 ? 'completed' : 'dialog_opened',
+      });
+
+      setSessionJobs((prev) =>
+        prev.map((j) =>
+          j.id === activeJob.id
+            ? {
+                ...j,
+                confirmed: totalConfirmed,
+                counts: perLineCounts,
+                status: nextStatus,
+                reconciled: new Date().toISOString(),
+              }
+            : j
+        )
+      );
+      setConfirmCounts({});
+      notify(`Output reconciled · ${totalConfirmed} good copies`);
+      await loadAll();
+    } catch (err: any) {
+      notify(err?.message || 'Could not reconcile label output.');
+    } finally {
+      setReconciling(false);
+    }
+  };
+
+  const handleSaveLabelDesign = async (nextDesign: ReferenceLabelDesign) => {
+    setSavingDesign(true);
+    try {
+      const tpl = defaultTemplate;
+      const isPersistedTemplate =
+        tpl && tpl.id && /^[0-9a-f-]{36}$/i.test(tpl.id);
+
+      const payload = {
+        name: tpl?.name || 'Standard Retail Sticker',
+        mediaSize: activeMedia.key,
+        labelWidthMm: activeMedia.w,
+        labelHeightMm: activeMedia.h,
+        dpi: activeDpi,
+        barcodeFormat: 'CODE128' as const,
+        marginsMm: tpl?.marginsMm ?? 1,
+        showShopName: nextDesign.header === 'brand',
+        showSku: nextDesign.header === 'article',
+        showSize: true,
+        showColor: true,
+        showPrice: nextDesign.price,
+        showSalePrice: nextDesign.price,
+        showBarcodeText: true,
+        isDefault: true,
+        designHeader: nextDesign.header,
+        designBrand: nextDesign.brand,
+        designWeight: nextDesign.weight,
+      };
+
+      const res = isPersistedTemplate
+        ? await printersApi.updateLabelTemplate(tpl.id, payload)
+        : await printersApi.createLabelTemplate(payload);
+
+      if (!res.ok) {
+        // Still apply for this session if user is a cashier without printer-manage permission
+        setLabelDesign(nextDesign);
+        setDesignModalOpen(false);
+        notify('Label design applied for this session.');
+        return;
+      }
+
+      if (res.data?.bootstrap) {
+        setPrintBoot(res.data.bootstrap);
+      }
+      setLabelDesign(nextDesign);
+      setDesignModalOpen(false);
+      notify('Label design saved for future jobs');
+    } finally {
+      setSavingDesign(false);
+    }
+  };
+
+  const handleSearchChange = (value: string) => {
+    const trimmed = value.slice(0, 80);
+    setQuery(trimmed);
+    const q = trimmed.trim().toLowerCase();
+    if (!q) return;
+    const base = articleFilterId
+      ? allVariants.filter((v) => v.productId === articleFilterId)
+      : allVariants;
+    const exactHits = base.filter(
+      (v) => v.code.toLowerCase() === q || v.alias.toLowerCase() === q
+    );
+    if (exactHits.length === 1) {
+      setSelectedVariantId(exactHits[0].variantId);
+    }
+  };
+
+  // Context variants passed to Edit Label Design Studio so user can preview actual selected merchandise
+  const designContextVariants = useMemo<ReferenceLabelVariant[]>(() => {
+    if (mode === 'stock' && selectedBatchLines.length > 0) {
+      return selectedBatchLines.map((it: any) => {
+        const fromStock = variantById.get(it.variantId);
+        if (fromStock) return fromStock;
         const parts = String(it.variantLabel || '')
           .split('·')
           .map((s) => s.trim())
           .filter(Boolean);
         return {
-          shopName,
-          productName: it.productName || 'Product',
-          sku: it.sku || '',
-          barcode: it.barcode || it.sku || '000000',
-          variantLabel: it.variantLabel || '',
-          colorName: parts[0] || null,
-          sizeName: parts[1] || null,
+          variantId: it.variantId || it.id,
+          productId: '',
+          name: it.productName || 'Item',
+          alias: it.sku || '',
+          colour: parts[0] || '',
+          size: parts[1] || '',
+          code: it.barcode || it.sku || '000000',
           price: Number(it.price || 0),
           salePrice: it.salePrice != null ? Number(it.salePrice) : null,
-          quantity: Math.max(1, qty),
         };
-      })
-      .filter((s: LabelStickerData) => (s.quantity || 0) > 0);
-  };
-
-  const handlePrintBatch = (batch: any, isReprint = false) => {
-    try {
-      const stickers = buildBatchStickers(batch, isReprint);
-      const msg = printLabelsDirect(stickers, activeTemplate, `Batch ${batch.batchNumber}`);
-      notify(msg);
-      const totalCopies = stickers.reduce((s, x) => s + (x.quantity || 1), 0);
-      void printersApi.logPrintJob({
-        printerId: printBoot?.defaultLabelPrinter?.id || null,
-        documentType: 'label',
-        referenceLabel: `Batch ${batch.batchNumber}${isReprint ? ' (Reprint)' : ''}`,
-        mediaSize: activeTemplate.mediaSize,
-        copies: totalCopies,
-        labelBatchId: batch.id,
-        status: 'dialog_opened',
       });
-    } catch (err: any) {
-      notify(err?.message || 'Could not open label print dialog.');
     }
-  };
+    if (selectedVariant) {
+      return [
+        selectedVariant,
+        ...matchedVariants.filter((v) => v.variantId !== selectedVariant.variantId).slice(0, 20),
+      ];
+    }
+    return matchedVariants.slice(0, 20);
+  }, [mode, selectedBatchLines, variantById, selectedVariant, matchedVariants]);
 
-  const handleDownloadBatch = (batch: any) => {
-    try {
-      const stickers = buildBatchStickers(batch, false);
-      const msg = downloadLabelSheet(stickers, activeTemplate, `Batch_${batch.batchNumber}`);
-      notify(msg);
-    } catch (err: any) {
-      notify(err?.message || 'Could not download label sheet.');
-    }
-  };
+  // Combined recent label jobs for the bottom "Label job history" list (last 20)
+  const historyRows = useMemo(() => {
+    const rows: Array<{ id: string; title: string; detail: string; at: string }> = [];
 
-  const handleBatchStatus = async (batchId: string, action: 'mark_printed' | 'mark_cancelled') => {
-    setBusy(true);
-    const res = await stockApi.updateLabelBatch(batchId, { action });
-    setBusy(false);
-    if (!res.ok) {
-      notify(res.error?.message || 'Could not update batch status.');
-      return;
+    for (const j of [...sessionJobs].reverse()) {
+      rows.push({
+        id: `s-${j.id}`,
+        title: `${j.id} · ${j.status}`,
+        detail: `${j.reason} · ${j.total} requested · ${j.confirmed ?? 'unverified'} good`,
+        at: j.created,
+      });
     }
-    notify(
-      action === 'mark_printed'
-        ? 'Batch marked as printed (inventory unchanged).'
-        : 'Pending label batch cancelled.'
+
+    const dbLabelJobs = (printBoot?.recentJobs || []).filter(
+      (pj) => pj.documentType === 'label' || pj.documentType === 'test_label'
     );
-    await loadAll();
-  };
-
-  const handleQueueAndPrint = async (printImmediately: boolean) => {
-    if (queue.length === 0) {
-      notify('Add at least one variant to your label queue first.');
-      return;
-    }
-    setBusy(true);
-    const res = await stockApi.createLabelBatch({
-      sourceType: 'manual',
-      mediaSize: activeTemplate.mediaSize,
-      dpi: activeTemplate.dpi,
-      notes: batchNote.trim() || undefined,
-      items: queue.map((q) => ({ variantId: q.variantId, requestedQty: q.qty })),
-    });
-    setBusy(false);
-
-    if (!res.ok || !res.data?.batch) {
-      notify(res.error?.message || 'Could not create label batch.');
-      return;
-    }
-
-    const created = res.data.batch;
-    setQueue([]);
-    setBatchNote('');
-    await loadAll();
-    setActiveBatchId(created.id);
-    setTab('pending');
-
-    if (printImmediately) {
-      handlePrintBatch(created, false);
-    } else {
-      notify(`Queued label batch ${created.batchNumber}.`);
-    }
-  };
-
-  const handleDirectPrintQueue = () => {
-    if (queue.length === 0) {
-      notify('Add at least one variant to print.');
-      return;
-    }
-    try {
-      const stickers: LabelStickerData[] = queue.map((q) => ({
-        shopName,
-        productName: q.productName,
-        sku: q.sku,
-        barcode: q.barcode,
-        variantLabel: q.variantLabel,
-        colorName: q.colorName,
-        sizeName: q.sizeName,
-        productType: q.productType,
-        price: q.price,
-        salePrice: q.salePrice,
-        quantity: q.qty,
-      }));
-      const msg = printLabelsDirect(stickers, activeTemplate, 'Quick Label Print');
-      notify(msg);
-      void printersApi.logPrintJob({
-        printerId: printBoot?.defaultLabelPrinter?.id || null,
-        documentType: 'label',
-        referenceLabel: `Quick Labels (${stickers.length} variant${stickers.length === 1 ? '' : 's'})`,
-        mediaSize: activeTemplate.mediaSize,
-        copies: stickers.reduce((s, x) => s + (x.quantity || 1), 0),
-        status: 'dialog_opened',
+    for (const pj of dbLabelJobs) {
+      rows.push({
+        id: `db-${pj.id}`,
+        title: `${pj.referenceLabel} · ${pj.status}`,
+        detail: `${pj.mediaSize} · ${pj.copies} copies · ${new Date(pj.createdAt).toLocaleString()}`,
+        at: pj.createdAt,
       });
-    } catch (err: any) {
-      notify(err?.message || 'Could not print labels.');
     }
-  };
 
-  const handleSaveTemplate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (tplName.trim().length < 2) {
-      notify('Enter a template name (at least 2 characters).');
-      return;
-    }
-    const preset = MEDIA_SIZE_OPTIONS.find((m) => m.id === tplMedia) || MEDIA_SIZE_OPTIONS[0];
-    setBusy(true);
-    const res = await printersApi.createLabelTemplate({
-      name: tplName.trim(),
-      mediaSize: tplMedia,
-      labelWidthMm: preset.w,
-      labelHeightMm: preset.h,
-      dpi: tplDpi,
-      barcodeFormat: 'CODE128',
-      marginsMm: Number(tplMargins || 1),
-      showShopName: tplShowShop,
-      showSku: tplShowSku,
-      showSize: tplShowSize,
-      showColor: tplShowColor,
-      showPrice: tplShowPrice,
-      showSalePrice: tplShowSalePrice,
-      showBarcodeText: tplShowBarcodeText,
-      isDefault: tplIsDefault,
-    });
-    setBusy(false);
-    if (!res.ok || !res.data?.bootstrap) {
-      notify(res.error?.message || 'Could not save label template.');
-      return;
-    }
-    setPrintBoot(res.data.bootstrap);
-    setSelectedTemplateId(res.data.bootstrap.defaultLabelTemplate.id);
-    setTplName('');
-    notify('Label template saved to database.');
-  };
+    return rows.slice(0, 20);
+  }, [sessionJobs, printBoot]);
 
-  const handleAssignBarcode = async () => {
-    if (!bcVarId) {
-      notify('Select a variant first.');
-      return;
-    }
-    setBusy(true);
-    const res = await stockApi.generateOrAssignBarcode({
-      variantId: bcVarId,
-      barcode: bcCustomCode.trim() || undefined,
-      makePrimary: true,
-    });
-    setBusy(false);
-    if (!res.ok) {
-      notify(res.error?.message || 'Could not assign barcode.');
-      return;
-    }
-    setBcCustomCode('');
-    notify(`Assigned barcode ${res.data.barcode.barcode}`);
-    await loadAll();
-  };
+  const articleFilterName = useMemo(() => {
+    if (!articleFilterId) return '';
+    return products.find((p) => p.id === articleFilterId)?.name || 'Selected article';
+  }, [articleFilterId, products]);
 
-  const sampleSticker: LabelStickerData = useMemo(() => {
-    const firstQ = queue[0];
-    if (firstQ) {
-      return {
-        shopName,
-        productName: firstQ.productName,
-        sku: firstQ.sku,
-        barcode: firstQ.barcode,
-        variantLabel: firstQ.variantLabel,
-        colorName: firstQ.colorName,
-        sizeName: firstQ.sizeName,
-        productType: firstQ.productType,
-        price: firstQ.price,
-        salePrice: firstQ.salePrice,
-      };
-    }
-    const p = products[0];
-    const v = p?.variants?.[0];
-    if (p && v) {
-      return {
-        shopName,
-        productName: p.name,
-        sku: v.sku || p.sku || '',
-        barcode: v.barcode || v.sku || p.sku || '890123456789',
-        variantLabel: v.variantName || '',
-        colorName: v.colourName || null,
-        sizeName: v.sizeName || null,
-        productType: p.productType || 'shoe',
-        price: Number(v.sellingPrice ?? p.sellingPrice ?? 0),
-        salePrice: v.salePrice != null ? Number(v.salePrice) : null,
-      };
-    }
-    return {
-      shopName,
-      productName: 'Classic Leather Loafer',
-      sku: 'ART-1042-BLK-42',
-      barcode: '891042000421',
-      colorName: 'Black',
-      sizeName: 'EU 42',
-      productType: 'shoe',
-      price: 4500,
-      salePrice: null,
-    };
-  }, [queue, products, shopName]);
-
-  const queueTotalStickers = useMemo(
-    () => queue.reduce((s, q) => s + q.qty, 0),
-    [queue]
-  );
+  const shownMatches = matchedVariants.slice(0, articleFilterId ? 250 : 8);
+  const labelPrinterButtonName = defaultLabelPrinter?.name || 'label printer';
 
   return (
     <div
+      className="zyro-labels-page"
       style={{
         height: '100%',
         width: '100%',
-        display: 'flex',
-        flexDirection: 'column',
+        overflowY: 'auto',
         background: '#F1E4D1',
         color: '#162660',
         fontFamily: "Outfit, 'Segoe UI', Roboto, system-ui, sans-serif",
-        overflow: 'hidden',
+        padding: isPhone ? '14px' : '20px 20px 32px',
       }}
     >
-      {/* Header */}
       <div
+        className="orba-service-workspace"
+        data-view="labels"
         style={{
-          flex: 'none',
-          padding: isPhone ? '14px' : '18px 24px 14px',
-          background: '#F8F2E9',
-          borderBottom: '1px solid #E9E1D5',
+          maxWidth: '960px',
+          margin: '0 auto',
           display: 'flex',
           flexDirection: 'column',
           gap: '12px',
+          color: '#162660',
+          fontSize: '15px',
         }}
       >
+        {/* 1. Reference Service Heading (.df-service-heading) */}
+        <header className="df-service-heading">
+          <div className="df-service-icon">
+            <ScanBarcode size={isPhone ? 22 : 24} strokeWidth={1.8} className="df-icon" aria-hidden="true" />
+          </div>
+          <div>
+            <h1>ZYRO Labels</h1>
+            <p>Prepare barcode stickers and confirm actual print output.</p>
+          </div>
+        </header>
+
+        {/* 2. Labels & Printers Workspace Switcher */}
         <div
+          role="group"
+          aria-label="Labels and printers workspace"
           style={{
             display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '12px',
-            flexWrap: 'wrap',
+            gap: '6px',
+            background: '#F8F2E9',
+            border: '1px solid #D9CFC0',
+            padding: '4px',
+            borderRadius: '12px',
           }}
         >
-          <div>
-            <h1 style={{ margin: 0, fontSize: isPhone ? '20px' : '24px', fontWeight: 700 }}>
-              Labels &amp; Barcodes
-            </h1>
-            <p style={{ margin: '2px 0 0', fontSize: '13.5px', color: '#5B6585' }}>
-              Generate scannable Code-128 retail stickers directly from live Stock variants and print pending batches.
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <select
-              aria-label="Active label template"
-              value={activeTemplate.id}
-              onChange={(e) => setSelectedTemplateId(e.target.value)}
-              style={{
-                height: '38px',
-                padding: '0 10px',
-                borderRadius: '10px',
-                border: '1px solid #D9CFC0',
-                background: '#FFFFFF',
-                color: '#162660',
-                fontSize: '13px',
-                fontWeight: 600,
-                fontFamily: 'inherit',
-              }}
-            >
-              {(printBoot?.labelTemplates || [activeTemplate]).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({t.mediaSize})
-                </option>
-              ))}
-            </select>
-
-            {onNavigate ? (
-              <button
-                type="button"
-                onClick={() => onNavigate('printers')}
-                style={{
-                  height: '38px',
-                  padding: '0 12px',
-                  borderRadius: '10px',
-                  border: '1px solid #D9CFC0',
-                  background: '#FFFFFF',
-                  color: '#162660',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                }}
-              >
-                <Printer size={14} />
-                {printBoot?.defaultLabelPrinter?.name || 'Configure Label Printer'}
-              </button>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={() => void loadAll()}
-              disabled={loading}
-              style={{
-                height: '38px',
-                padding: '0 12px',
-                borderRadius: '10px',
-                border: '1px solid #D9CFC0',
-                background: '#FFFFFF',
-                color: '#162660',
-                fontSize: '13px',
-                fontWeight: 600,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer',
-              }}
-            >
-              <RefreshCw size={14} /> Refresh
-            </button>
-          </div>
+          <button
+            type="button"
+            aria-pressed="false"
+            onClick={() => onNavigate?.('printers')}
+            style={{
+              flex: 1,
+              minHeight: '44px',
+              border: 0,
+              borderRadius: '9px',
+              color: '#162660',
+              background: 'transparent',
+              cursor: 'pointer',
+            }}
+          >
+            <Printer size={18} strokeWidth={1.8} className="df-icon" aria-hidden="true" />
+            <span>Printer setup</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed="true"
+            onClick={() => void loadAll()}
+            style={{
+              flex: 1,
+              minHeight: '44px',
+              border: 0,
+              borderRadius: '9px',
+              color: '#162660',
+              background: '#D0E6FD',
+              cursor: 'pointer',
+            }}
+          >
+            <ScanBarcode size={18} strokeWidth={1.8} className="df-icon" aria-hidden="true" />
+            <span>Labels workspace</span>
+          </button>
         </div>
 
-        {/* Navigation Tabs */}
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {(
-            [
-              ['pending', `Pending Batches (${totalPendingStickers})`, Layers],
-              ['generate', `Generate Labels${queueTotalStickers ? ` (${queueTotalStickers})` : ''}`, Tag],
-              ['templates', 'Templates & Barcodes', Settings2],
-              ['history', `History (${historyBatches.length})`, History],
-            ] as const
-          ).map(([id, label, Icon]) => {
-            const active = tab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                style={{
-                  height: '38px',
-                  padding: '0 14px',
-                  borderRadius: '10px',
-                  border: active ? '2px solid #162660' : '1px solid #D9CFC0',
-                  background: active ? '#162660' : '#FFFFFF',
-                  color: active ? '#FFFFFF' : '#162660',
-                  fontSize: '13.5px',
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                  cursor: 'pointer',
-                }}
-              >
-                <Icon size={15} />
-                {label}
-              </button>
-            );
-          })}
+        {/* 3. Edit Label Design Row (.pd-entry-row) */}
+        <div className="pd-entry-row">
+          <button
+            type="button"
+            className="pd-entry"
+            onClick={() => setDesignModalOpen(true)}
+          >
+            <Pencil size={18} strokeWidth={1.8} aria-hidden="true" />
+            <span>Edit label design</span>
+          </button>
         </div>
-      </div>
 
-      {/* Main Content */}
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: isPhone ? '14px' : '20px 24px' }}>
-        <div style={{ maxWidth: '1120px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {error ? (
-            <div
-              role="alert"
-              style={{
-                padding: '12px 16px',
-                borderRadius: '12px',
-                background: '#FDF0EF',
-                border: '1px solid #F4B9B4',
-                color: '#B42318',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontSize: '13.5px',
-              }}
-            >
-              <AlertCircle size={17} /> {error}
+        {/* Error banner if API failed */}
+        {error && (
+          <div
+            role="alert"
+            style={{
+              padding: '12px 14px',
+              borderRadius: '12px',
+              background: '#FDF0EF',
+              border: '1px solid #F4B9B4',
+              color: '#B42318',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '13px',
+            }}
+          >
+            <AlertCircle size={16} aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* 4. Main Product Labels Card (.orba-label-card) */}
+        <section
+          className="orba-label-card"
+          style={{
+            background: '#ffffff',
+            border: '1px solid #D9CFC0',
+            borderRadius: '18px',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+          }}
+        >
+          {/* Card Header */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2 style={{ fontSize: '20px', margin: 0 }}>Product labels</h2>
+              <div style={{ fontSize: '13px', color: '#5B6585', marginTop: '2px' }}>
+                {activeMedia.label} · select the exact sticker dimensions. · {activeMedia.dpi} DPI
+                {defaultLabelPrinter ? ` · ${defaultLabelPrinter.name}` : ''}
+              </div>
             </div>
-          ) : null}
+            <span
+              style={{
+                background: '#D0E6FD',
+                padding: '8px 12px',
+                borderRadius: '10px',
+                fontSize: '13px',
+                fontWeight: 600,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {totalPendingCount} pending
+            </span>
+          </div>
+
+          {/* Instruction Note */}
+          <div
+            role="note"
+            style={{
+              background: '#F8F2E9',
+              padding: '12px',
+              borderRadius: '10px',
+              fontSize: '13px',
+              lineHeight: 1.5,
+            }}
+          >
+            Choose your label printer and confirm the number of good copies before preparing another job.
+          </div>
 
           {loading ? (
-            <div style={{ padding: '40px', textAlign: 'center', color: '#5B6585' }}>
-              Loading Stock products, label batches, and printer settings…
+            <div style={{ padding: '24px 12px', textAlign: 'center', color: '#5B6585', fontSize: '14px' }}>
+              Loading Stock products, pending receipts, and printer profile…
             </div>
-          ) : null}
+          ) : activeJob ? (
+            /* ===================== STATE A: STEP 3 · CONFIRM OUTPUT ===================== */
+            <div
+              style={{
+                border: '1px solid #D9CFC0',
+                borderRadius: '14px',
+                padding: '12px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+              }}
+            >
+              <div className="orba-service-steps">
+                <span>1 · Selected</span>
+                <span>2 · Prepared</span>
+                <span aria-current="step">3 · Confirm output</span>
+              </div>
 
-          {/* TAB 1: PENDING BATCHES */}
-          {!loading && tab === 'pending' ? (
-            pendingBatches.length === 0 ? (
-              <div
+              <b>{activeJob.id} · Confirm output</b>
+              <span style={{ fontSize: '13px', color: '#5B6585' }}>
+                {activeJob.total} requested · {activeJob.media.w} × {activeJob.media.h} mm · file prepared, physical output unverified
+              </span>
+
+              <span style={{ fontSize: '13px', color: '#5B6585' }}>
+                {activeJob.browserNote || 'File prepared · inspect actual output before confirming'}
+              </span>
+
+              <button
+                type="button"
+                disabled={Boolean(activeJob.browserPrintOpen)}
+                onClick={() => downloadReferenceLabelDocument(activeJob)}
                 style={{
-                  padding: '38px 24px',
-                  borderRadius: '18px',
-                  background: '#FFFFFF',
-                  border: '1px dashed #C8BCAA',
-                  textAlign: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '10px',
+                  minHeight: '44px',
+                  border: '1px solid #D9CFC0',
+                  borderRadius: '10px',
+                  background: '#ffffff',
+                  color: '#162660',
+                  fontWeight: 600,
+                  cursor: activeJob.browserPrintOpen ? 'not-allowed' : 'pointer',
                 }}
               >
-                <Tag size={30} color="#5B6585" />
-                <div style={{ fontSize: '17px', fontWeight: 700 }}>
-                  Zero pending label batches
+                Download prepared labels
+              </button>
+
+              {activeJob.lines.map((line) => (
+                <div
+                  key={`${line.variantId}-${line.code}`}
+                  style={{
+                    display: 'flex',
+                    gap: '10px',
+                    alignItems: 'center',
+                    borderTop: '1px solid #E9E1D5',
+                    paddingTop: '10px',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <b style={{ fontSize: '14px' }}>{line.name}</b>
+                    <div
+                      style={{
+                        fontSize: '12px',
+                        color: '#5B6585',
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
+                      {line.variant} · {line.code} · requested {line.q}
+                    </div>
+                  </div>
+                  <label style={{ fontSize: '12px', display: 'grid', gap: '4px', textAlign: 'center' }}>
+                    Good copies
+                    <input
+                      aria-label={`Good copies ${line.code}`}
+                      inputMode="numeric"
+                      value={confirmCounts[line.code] ?? ''}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (!/^\d{0,3}$/.test(v)) return;
+                        setConfirmCounts((prev) => ({ ...prev, [line.code]: v }));
+                      }}
+                      style={{
+                        display: 'block',
+                        width: '75px',
+                        height: '44px',
+                        border: '1px solid #D9CFC0',
+                        borderRadius: '9px',
+                        padding: '6px',
+                        textAlign: 'center',
+                        background: '#ffffff',
+                        color: '#162660',
+                      }}
+                    />
+                  </label>
                 </div>
-                <div style={{ fontSize: '13.5px', color: '#5B6585', maxWidth: '420px' }}>
-                  Labels queued when receiving stock in the Stock module appear here automatically. You can also generate labels for any product right now.
-                </div>
+              ))}
+
+              <div className="orba-service-guidance" role="status">
+                {confirmReadyHint}
+              </div>
+
+              <button
+                type="button"
+                className="zyro-label-primary-btn"
+                disabled={!canConfirm}
+                onClick={() => void handleConfirmGoodCopies()}
+                style={{
+                  minHeight: '46px',
+                  border: 0,
+                  borderRadius: '10px',
+                  background: canConfirm ? '#162660' : '#ECE4D8',
+                  color: canConfirm ? '#ffffff' : '#5B6585',
+                  fontWeight: 600,
+                  cursor: canConfirm ? 'pointer' : 'not-allowed',
+                }}
+              >
+                {reconciling ? 'Recording output…' : 'Confirm actual good copies'}
+              </button>
+
+              <span style={{ fontSize: '12px', color: '#5B6585' }}>
+                Enter 0 if nothing printed. If output is unknown, leave this job unresolved. Do not resend automatically.
+              </span>
+            </div>
+          ) : (
+            /* ===================== STATE B: STEPS 1–2 · SELECT & PREPARE ===================== */
+            <>
+              <div className="orba-service-steps" aria-label="Label workflow">
+                <span aria-current={!canPrepare ? 'step' : undefined}>1 · Select stock</span>
+                <span aria-current={canPrepare ? 'step' : undefined}>2 · Preview &amp; prepare</span>
+                <span>3 · Confirm output</span>
+              </div>
+
+              {/* Label Source Toggle: New stock | Quick / replacement */}
+              <div
+                role="group"
+                aria-label="Label source"
+                style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}
+              >
                 <button
                   type="button"
-                  onClick={() => setTab('generate')}
+                  aria-pressed={mode === 'stock'}
+                  onClick={() => setMode('stock')}
                   style={{
-                    marginTop: '4px',
-                    height: '42px',
-                    padding: '0 18px',
-                    borderRadius: '12px',
-                    border: 0,
-                    background: '#162660',
-                    color: '#FFFFFF',
-                    fontSize: '14px',
-                    fontWeight: 700,
+                    minHeight: '44px',
+                    flex: 1,
+                    border: '1px solid #D9CFC0',
+                    borderRadius: '10px',
+                    background: mode === 'stock' ? '#D0E6FD' : '#ffffff',
+                    color: '#162660',
                     cursor: 'pointer',
                   }}
                 >
-                  + Generate Labels from Stock
+                  New stock
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mode === 'quick'}
+                  onClick={() => setMode('quick')}
+                  style={{
+                    minHeight: '44px',
+                    flex: 1,
+                    border: '1px solid #D9CFC0',
+                    borderRadius: '10px',
+                    background: mode === 'quick' ? '#D0E6FD' : '#ffffff',
+                    color: '#162660',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Quick / replacement
                 </button>
               </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {pendingBatches.map((batch) => {
-                  const expanded = activeBatchId === batch.id;
-                  const stickers = buildBatchStickers(batch, false);
-                  return (
-                    <div
-                      key={batch.id}
+
+              {/* MODE 1: NEW STOCK (Saved Stock Receipts / Pending Label Batches) */}
+              {mode === 'stock' && (
+                <>
+                  <label style={{ fontSize: '13px', fontWeight: 600, display: 'grid', gap: '6px' }}>
+                    Saved stock receipt
+                    <select
+                      aria-label="Saved stock receipt"
+                      value={selectedBatchId}
+                      onChange={(e) => setSelectedBatchId(e.target.value)}
                       style={{
-                        background: '#FFFFFF',
-                        borderRadius: '16px',
-                        border: expanded ? '2px solid #162660' : '1px solid #E9E1D5',
-                        padding: '16px 18px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '12px',
+                        width: '100%',
+                        display: 'block',
+                        minHeight: '44px',
+                        border: '1px solid #D9CFC0',
+                        borderRadius: '10px',
+                        background: '#ffffff',
+                        color: '#162660',
+                        padding: '8px',
                       }}
                     >
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: '12px',
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <span className="num" style={{ fontSize: '16px', fontWeight: 700 }}>
-                              {batch.batchNumber}
-                            </span>
-                            <span
-                              style={{
-                                fontSize: '12px',
-                                fontWeight: 700,
-                                padding: '2px 9px',
-                                borderRadius: '999px',
-                                background: '#FEF3C7',
-                                color: '#92400E',
-                              }}
-                            >
-                              {batch.remainingQty} stickers pending
-                            </span>
-                            <span
-                              style={{
-                                fontSize: '12px',
-                                color: '#5B6585',
-                                background: '#F6F0E7',
-                                padding: '2px 8px',
-                                borderRadius: '8px',
-                              }}
-                            >
-                              Source: {batch.sourceType}
-                            </span>
-                          </div>
-                          <div style={{ fontSize: '12.5px', color: '#5B6585', marginTop: '3px' }}>
-                            Queued {new Date(batch.createdAt).toLocaleString()}
-                            {batch.notes ? ` · ${batch.notes}` : ''}
-                          </div>
-                        </div>
+                      <option value="">Choose received stock</option>
+                      {pendingBatches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.batchNumber} · {sourceTypeLabel(b.sourceType)} · {b.remainingQty} pending
+                        </option>
+                      ))}
+                    </select>
+                  </label>
 
-                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            onClick={() => setActiveBatchId(expanded ? null : batch.id)}
-                            style={{
-                              height: '36px',
-                              padding: '0 12px',
-                              borderRadius: '9px',
-                              border: '1px solid #D9CFC0',
-                              background: '#FAF6F0',
-                              color: '#162660',
-                              fontSize: '13px',
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            {expanded ? 'Hide Preview' : 'Preview Stickers'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handlePrintBatch(batch, false)}
-                            style={{
-                              height: '36px',
-                              padding: '0 13px',
-                              borderRadius: '9px',
-                              border: 0,
-                              background: '#162660',
-                              color: '#FFFFFF',
-                              fontSize: '13px',
-                              fontWeight: 700,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <Printer size={14} /> Print ({activeTemplate.mediaSize})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadBatch(batch)}
-                            style={{
-                              height: '36px',
-                              padding: '0 12px',
-                              borderRadius: '9px',
-                              border: '1px solid #D9CFC0',
-                              background: '#FFFFFF',
-                              color: '#162660',
-                              fontSize: '13px',
-                              fontWeight: 600,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <Download size={14} /> Sheet
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleBatchStatus(batch.id, 'mark_printed')}
-                            style={{
-                              height: '36px',
-                              padding: '0 12px',
-                              borderRadius: '9px',
-                              border: '1px solid #14532D',
-                              background: '#E8F6EE',
-                              color: '#14532D',
-                              fontSize: '13px',
-                              fontWeight: 700,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <Check size={14} /> Mark Printed
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleBatchStatus(batch.id, 'mark_cancelled')}
-                            style={{
-                              height: '36px',
-                              padding: '0 10px',
-                              borderRadius: '9px',
-                              border: '1px solid #F4B9B4',
-                              background: '#FDF0EF',
-                              color: '#B42318',
-                              fontSize: '12.5px',
-                              fontWeight: 600,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <XCircle size={14} /> Cancel
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Batch Variant Chips */}
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        {(batch.items || []).map((it: any) => (
-                          <span
-                            key={it.id}
-                            style={{
-                              padding: '4px 10px',
-                              borderRadius: '8px',
-                              background: '#FAF6F0',
-                              border: '1px solid #E9E1D5',
-                              fontSize: '12.5px',
-                            }}
-                          >
-                            <b>{it.productName}</b>
-                            {it.variantLabel ? ` (${it.variantLabel})` : ''} ·{' '}
-                            <b>×{it.remainingQty}</b> ·{' '}
-                            <span style={{ fontFamily: 'monospace', color: '#5B6585' }}>{it.barcode}</span>
-                          </span>
-                        ))}
-                      </div>
-
-                      {/* Live Code-128 Sticker Preview */}
-                      {expanded ? (
+                  {selectedBatchLines.map((line: any) => (
+                    <div
+                      key={line.id}
+                      style={{
+                        display: 'flex',
+                        gap: '8px',
+                        alignItems: 'center',
+                        borderBottom: '1px solid #E9E1D5',
+                        padding: '8px 0',
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <b style={{ fontSize: '14px' }}>{line.productName}</b>
                         <div
                           style={{
-                            padding: '14px',
-                            borderRadius: '12px',
-                            background: '#FAF6F0',
-                            border: '1px solid #E9E1D5',
+                            fontSize: '12px',
+                            color: '#5B6585',
+                            overflowWrap: 'anywhere',
                           }}
                         >
-                          <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#5B6585', marginBottom: '10px' }}>
-                            Live Barcode Preview — Template: {activeTemplate.name} ({activeTemplate.mediaSize}, {activeTemplate.dpi} DPI)
-                          </div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
-                            {stickers.slice(0, 8).map((st, idx) => (
-                              <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'center' }}>
-                                <StickerLiveCard item={st} template={activeTemplate} />
-                                <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#5B6585' }}>
-                                  Qty: {st.quantity} sticker{(st.quantity || 1) === 1 ? '' : 's'}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            )
-          ) : null}
-
-          {/* TAB 2: GENERATE LABELS FROM STOCK */}
-          {!loading && tab === 'generate' ? (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: isPhone ? '1fr' : '1.25fr 1fr',
-                gap: '16px',
-                alignItems: 'start',
-              }}
-            >
-              {/* Left: Stock Product & Variant Selector */}
-              <div
-                style={{
-                  background: '#FFFFFF',
-                  borderRadius: '16px',
-                  border: '1px solid #E9E1D5',
-                  padding: '16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '12px',
-                }}
-              >
-                <div style={{ fontSize: '15px', fontWeight: 700 }}>
-                  1. Select Products &amp; Variants from Stock
-                </div>
-
-                <div
-                  style={{
-                    height: '40px',
-                    borderRadius: '10px',
-                    border: '1px solid #D9CFC0',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '0 10px',
-                  }}
-                >
-                  <Search size={15} color="#5B6585" />
-                  <input
-                    type="search"
-                    value={prodSearch}
-                    onChange={(e) => setProdSearch(e.target.value)}
-                    placeholder="Filter Stock products by name, SKU, or brand…"
-                    style={{
-                      flex: 1,
-                      border: 0,
-                      outline: 0,
-                      background: 'transparent',
-                      fontSize: '14px',
-                      color: '#162660',
-                      fontFamily: 'inherit',
-                    }}
-                  />
-                </div>
-
-                {filteredProducts.length === 0 ? (
-                  <div style={{ padding: '20px', textAlign: 'center', color: '#5B6585', fontSize: '13.5px' }}>
-                    No active Stock products found. Add products in the Stock module first.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: '6px',
-                        overflowX: 'auto',
-                        paddingBottom: '4px',
-                      }}
-                    >
-                      {filteredProducts.slice(0, 24).map((p) => {
-                        const active = selectedProduct?.id === p.id;
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => setSelectedProductId(p.id)}
-                            style={{
-                              flex: 'none',
-                              padding: '8px 12px',
-                              borderRadius: '10px',
-                              border: active ? '2px solid #162660' : '1px solid #E9E1D5',
-                              background: active ? '#EEF5FE' : '#FAF6F0',
-                              color: '#162660',
-                              textAlign: 'left',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <div style={{ fontSize: '13px', fontWeight: 700 }}>{p.name}</div>
-                            <div style={{ fontSize: '11.5px', color: '#5B6585' }}>
-                              {p.sku} · {p.variants?.length || 0} var · Rs {Number(p.sellingPrice || 0).toLocaleString()}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {selectedProduct ? (
-                      <div
-                        style={{
-                          borderRadius: '12px',
-                          border: '1px solid #E9E1D5',
-                          background: '#FAF6F0',
-                          padding: '12px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '10px',
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                          <div>
-                            <div style={{ fontSize: '15px', fontWeight: 700 }}>{selectedProduct.name}</div>
-                            <div style={{ fontSize: '12px', color: '#5B6585' }}>
-                              SKU: {selectedProduct.sku} · Price: Rs {Number(selectedProduct.sellingPrice || 0).toLocaleString()}
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', gap: '6px' }}>
-                            <button
-                              type="button"
-                              onClick={() => addAllProductVariantsToQueue(selectedProduct, false)}
-                              style={{
-                                height: '32px',
-                                padding: '0 10px',
-                                borderRadius: '8px',
-                                border: '1px solid #D9CFC0',
-                                background: '#FFFFFF',
-                                color: '#162660',
-                                fontSize: '12px',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              +1 Each Variant
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => addAllProductVariantsToQueue(selectedProduct, true)}
-                              style={{
-                                height: '32px',
-                                padding: '0 10px',
-                                borderRadius: '8px',
-                                border: 0,
-                                background: '#162660',
-                                color: '#FFFFFF',
-                                fontSize: '12px',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              + Match Stock Qty
-                            </button>
-                          </div>
-                        </div>
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '340px', overflowY: 'auto' }}>
-                          {(selectedProduct.variants || []).map((v: any) => (
-                            <div
-                              key={v.id}
-                              style={{
-                                padding: '9px 11px',
-                                borderRadius: '10px',
-                                background: '#FFFFFF',
-                                border: '1px solid #E9E1D5',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: '10px',
-                              }}
-                            >
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ fontSize: '13.5px', fontWeight: 700 }}>
-                                  {v.variantName || [v.colourName, v.sizeName].filter(Boolean).join(' · ') || 'Standard'}
-                                </div>
-                                <div style={{ fontSize: '12px', color: '#5B6585' }}>
-                                  <span style={{ fontFamily: 'monospace' }}>{v.barcode || v.sku}</span> · In stock:{' '}
-                                  <b>{v.available ?? 0}</b> · Rs{' '}
-                                  {Number(v.salePrice ?? v.sellingPrice ?? selectedProduct.sellingPrice ?? 0).toLocaleString()}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => addVariantToQueue(selectedProduct, v, 1)}
-                                style={{
-                                  height: '32px',
-                                  padding: '0 11px',
-                                  borderRadius: '8px',
-                                  border: '1px solid #162660',
-                                  background: '#EEF5FE',
-                                  color: '#162660',
-                                  fontSize: '12.5px',
-                                  fontWeight: 700,
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                <Plus size={14} /> Add
-                              </button>
-                            </div>
-                          ))}
+                          {[line.variantLabel, line.barcode || line.sku].filter(Boolean).join(' · ')}
                         </div>
                       </div>
-                    ) : null}
-                  </div>
-                )}
-              </div>
+                      <b style={{ fontVariantNumeric: 'tabular-nums' }}>{line.remainingQty}</b>
+                    </div>
+                  ))}
 
-              {/* Right: Print Queue & Live Preview */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div
-                  style={{
-                    background: '#FFFFFF',
-                    borderRadius: '16px',
-                    border: '1px solid #E9E1D5',
-                    padding: '16px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '12px',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '15px', fontWeight: 700 }}>
-                      2. Print Queue ({queueTotalStickers} sticker{queueTotalStickers === 1 ? '' : 's'})
-                    </span>
-                    {queue.length > 0 ? (
+                  <span style={{ fontSize: '12px', color: '#5B6585' }}>
+                    {!selectedBatch
+                      ? 'Quantities come from the selected receipt.'
+                      : Number(selectedBatch.remainingQty || 0) > 250
+                        ? 'First 250 pending copies per file. Reconcile before the next batch.'
+                        : `${selectedBatch.remainingQty} copies remain. Already-tagged stock generates no pending labels.`}
+                  </span>
+                </>
+              )}
+
+              {/* MODE 2: QUICK / REPLACEMENT (Search Live Stock Catalogue) */}
+              {mode === 'quick' && (
+                <>
+                  {articleFilterId && (
+                    <div
+                      style={{
+                        background: '#D0E6FD',
+                        padding: '10px',
+                        borderRadius: '10px',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: '8px',
+                      }}
+                    >
+                      <b style={{ flex: 1 }}>{articleFilterName} · Select size and colour</b>
                       <button
                         type="button"
-                        onClick={() => setQueue([])}
+                        onClick={() => {
+                          setArticleFilterId('');
+                          setQuery('');
+                          setSelectedVariantId('');
+                        }}
                         style={{
-                          border: 0,
-                          background: 'transparent',
-                          color: '#B42318',
-                          fontSize: '12.5px',
-                          fontWeight: 600,
+                          minHeight: '40px',
+                          border: '1px solid #D9CFC0',
+                          background: '#ffffff',
+                          borderRadius: '8px',
+                          padding: '6px 10px',
+                          color: '#162660',
                           cursor: 'pointer',
                         }}
                       >
-                        Clear Queue
+                        All products
                       </button>
-                    ) : null}
-                  </div>
-
-                  {queue.length === 0 ? (
-                    <div
-                      style={{
-                        padding: '22px 14px',
-                        borderRadius: '12px',
-                        border: '1px dashed #D9CFC0',
-                        textAlign: 'center',
-                        fontSize: '13px',
-                        color: '#5B6585',
-                      }}
-                    >
-                      Add variants from the left panel to prepare a sticker batch.
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '240px', overflowY: 'auto' }}>
-                      {queue.map((q) => (
-                        <div
-                          key={q.variantId}
-                          style={{
-                            padding: '8px 10px',
-                            borderRadius: '10px',
-                            background: '#FAF6F0',
-                            border: '1px solid #E9E1D5',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '8px',
-                          }}
-                        >
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '13px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {q.productName}
-                            </div>
-                            <div style={{ fontSize: '11.5px', color: '#5B6585' }}>
-                              {q.variantLabel || 'Standard'} · {q.barcode}
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <input
-                              type="number"
-                              min={1}
-                              max={200}
-                              aria-label={`Quantity for ${q.productName}`}
-                              value={q.qty}
-                              onChange={(e) => updateQueueQty(q.variantId, parseInt(e.target.value || '1', 10) || 1)}
-                              style={{
-                                width: '62px',
-                                height: '32px',
-                                textAlign: 'center',
-                                borderRadius: '8px',
-                                border: '1px solid #D9CFC0',
-                                fontSize: '13px',
-                                fontWeight: 700,
-                                color: '#162660',
-                              }}
-                            />
-                            <button
-                              type="button"
-                              aria-label="Remove from queue"
-                              onClick={() => updateQueueQty(q.variantId, 0)}
-                              style={{
-                                width: '30px',
-                                height: '30px',
-                                borderRadius: '8px',
-                                border: 0,
-                                background: '#FDF0EF',
-                                color: '#B42318',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
                     </div>
                   )}
 
-                  <input
-                    type="text"
-                    value={batchNote}
-                    onChange={(e) => setBatchNote(e.target.value)}
-                    placeholder="Optional batch note (e.g., Shelf reprint or new display)"
-                    style={{
-                      height: '38px',
-                      padding: '0 11px',
-                      borderRadius: '10px',
-                      border: '1px solid #D9CFC0',
-                      fontSize: '13px',
-                      color: '#162660',
-                      fontFamily: 'inherit',
-                    }}
-                  />
-
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      disabled={busy || queue.length === 0}
-                      onClick={() => void handleQueueAndPrint(true)}
-                      style={{
-                        flex: 1,
-                        height: '42px',
-                        padding: '0 14px',
-                        borderRadius: '11px',
-                        border: 0,
-                        background: '#162660',
-                        color: '#FFFFFF',
-                        fontSize: '13.5px',
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '6px',
-                        cursor: queue.length === 0 ? 'not-allowed' : 'pointer',
-                        opacity: queue.length === 0 ? 0.55 : 1,
-                      }}
-                    >
-                      <Printer size={15} /> Save Batch &amp; Print
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy || queue.length === 0}
-                      onClick={handleDirectPrintQueue}
-                      style={{
-                        height: '42px',
-                        padding: '0 13px',
-                        borderRadius: '11px',
-                        border: '1px solid #D9CFC0',
-                        background: '#FFFFFF',
-                        color: '#162660',
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        cursor: queue.length === 0 ? 'not-allowed' : 'pointer',
-                        opacity: queue.length === 0 ? 0.55 : 1,
-                      }}
-                    >
-                      Quick Print
-                    </button>
-                  </div>
-                </div>
-
-                {/* Live Sticker Preview Card */}
-                <div
-                  style={{
-                    background: '#FFFFFF',
-                    borderRadius: '16px',
-                    border: '1px solid #E9E1D5',
-                    padding: '16px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '10px',
-                  }}
-                >
-                  <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                    <b>Live Sticker Preview</b>
-                    <span style={{ color: '#5B6585' }}>
-                      {activeTemplate.mediaSize} · {activeTemplate.dpi} DPI
-                    </span>
-                  </div>
-                  <StickerLiveCard item={sampleSticker} template={activeTemplate} />
-                  <div style={{ fontSize: '12px', color: '#5B6585', textAlign: 'center' }}>
-                    Printing labels updates batch tracking only and never alters Stock quantities.
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-
-          {/* TAB 3: TEMPLATES & BARCODES */}
-          {!loading && tab === 'templates' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: isPhone ? '1fr' : '1.1fr 1fr',
-                  gap: '16px',
-                  alignItems: 'start',
-                }}
-              >
-                {/* Create Template Form */}
-                <form
-                  onSubmit={handleSaveTemplate}
-                  style={{
-                    background: '#FFFFFF',
-                    borderRadius: '16px',
-                    border: '1px solid #E9E1D5',
-                    padding: '18px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '12px',
-                  }}
-                >
-                  <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
-                    Create Label Layout Template
-                  </h2>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
-                      Template Name
-                    </label>
+                  <label style={{ fontSize: '13px', fontWeight: 600, display: 'grid', gap: '6px' }}>
+                    Search or scan a product
                     <input
-                      type="text"
-                      required
-                      value={tplName}
-                      onChange={(e) => setTplName(e.target.value)}
-                      placeholder="e.g., Shoe Box Sticker 50×30"
+                      aria-label="Find label product"
+                      type="search"
+                      value={query}
+                      onChange={(e) => handleSearchChange(e.target.value)}
+                      placeholder="Barcode, article, SKU, name"
                       style={{
+                        display: 'block',
                         width: '100%',
-                        height: '40px',
-                        padding: '0 11px',
-                        borderRadius: '10px',
+                        height: '46px',
                         border: '1px solid #D9CFC0',
-                        fontSize: '14px',
+                        borderRadius: '10px',
+                        padding: '10px',
+                        background: '#ffffff',
                         color: '#162660',
-                        fontFamily: 'inherit',
                       }}
                     />
-                  </div>
+                  </label>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 90px', gap: '8px' }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
-                        Sticker Size / Sheet
-                      </label>
-                      <select
-                        value={tplMedia}
-                        onChange={(e) => setTplMedia(e.target.value as LabelMediaSize)}
-                        style={{
-                          width: '100%',
-                          height: '40px',
-                          padding: '0 9px',
-                          borderRadius: '10px',
-                          border: '1px solid #D9CFC0',
-                          background: '#FFFFFF',
-                          fontSize: '13px',
-                          color: '#162660',
-                          fontFamily: 'inherit',
-                        }}
-                      >
-                        {MEDIA_SIZE_OPTIONS.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
-                        DPI
-                      </label>
-                      <select
-                        value={tplDpi}
-                        onChange={(e) => setTplDpi(Number(e.target.value) === 300 ? 300 : 203)}
-                        style={{
-                          width: '100%',
-                          height: '40px',
-                          padding: '0 9px',
-                          borderRadius: '10px',
-                          border: '1px solid #D9CFC0',
-                          background: '#FFFFFF',
-                          fontSize: '13px',
-                          color: '#162660',
-                        }}
-                      >
-                        <option value={203}>203 DPI</option>
-                        <option value={300}>300 DPI</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>
-                        Margin (mm)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={8}
-                        step="0.5"
-                        value={tplMargins}
-                        onChange={(e) => setTplMargins(e.target.value)}
-                        style={{
-                          width: '100%',
-                          height: '40px',
-                          padding: '0 9px',
-                          borderRadius: '10px',
-                          border: '1px solid #D9CFC0',
-                          fontSize: '13px',
-                          color: '#162660',
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px' }}>
-                    {(
-                      [
-                        ['Shop Name', tplShowShop, setTplShowShop],
-                        ['SKU Code', tplShowSku, setTplShowSku],
-                        ['Size', tplShowSize, setTplShowSize],
-                        ['Color', tplShowColor, setTplShowColor],
-                        ['Selling Price', tplShowPrice, setTplShowPrice],
-                        ['Sale / Offer Price', tplShowSalePrice, setTplShowSalePrice],
-                        ['Barcode Number Text', tplShowBarcodeText, setTplShowBarcodeText],
-                        ['Set as Default Template', tplIsDefault, setTplIsDefault],
-                      ] as Array<[string, boolean, (v: boolean) => void]>
-                    ).map(([label, checked, setter]) => (
-                      <label
-                        key={label}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          padding: '6px 9px',
-                          borderRadius: '9px',
-                          background: '#FAF6F0',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => setter(e.target.checked)}
-                        />
-                        <span>{label}</span>
-                      </label>
-                    ))}
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'center', padding: '6px 0' }}>
-                    <StickerLiveCard
-                      item={sampleSticker}
-                      template={{
-                        mediaSize: tplMedia,
-                        dpi: tplDpi,
-                        showShopName: tplShowShop,
-                        showSku: tplShowSku,
-                        showSize: tplShowSize,
-                        showColor: tplShowColor,
-                        showPrice: tplShowPrice,
-                        showSalePrice: tplShowSalePrice,
-                        showBarcodeText: tplShowBarcodeText,
-                      }}
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    style={{
-                      height: '42px',
-                      borderRadius: '11px',
-                      border: 0,
-                      background: '#162660',
-                      color: '#FFFFFF',
-                      fontSize: '14px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {busy ? 'Saving…' : 'Save Label Template'}
-                  </button>
-                </form>
-
-                {/* Saved Templates + Barcode Assignment */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                   <div
+                    aria-label="Matching label variants"
                     style={{
-                      background: '#FFFFFF',
-                      borderRadius: '16px',
-                      border: '1px solid #E9E1D5',
-                      padding: '16px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '10px',
+                      display: 'grid',
+                      gap: '6px',
+                      maxHeight: '220px',
+                      overflowY: 'auto',
+                      overscrollBehavior: 'contain',
+                      padding: '2px',
                     }}
                   >
-                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>
-                      Saved Templates ({printBoot?.labelTemplates.length || 0})
-                    </h3>
-                    {(printBoot?.labelTemplates || []).map((tpl) => (
-                      <div
-                        key={tpl.id}
-                        style={{
-                          padding: '10px 12px',
-                          borderRadius: '12px',
-                          background: tpl.id === activeTemplate.id ? '#EEF5FE' : '#FAF6F0',
-                          border: tpl.id === activeTemplate.id ? '1.5px solid #162660' : '1px solid #E9E1D5',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          gap: '8px',
-                        }}
-                      >
-                        <div>
-                          <div style={{ fontSize: '14px', fontWeight: 700 }}>
-                            {tpl.name}{' '}
-                            {tpl.isDefault ? (
-                              <span
-                                style={{
-                                  fontSize: '11px',
-                                  padding: '2px 7px',
-                                  borderRadius: '999px',
-                                  background: '#D0E6FD',
-                                  color: '#162660',
-                                }}
-                              >
-                                Default
-                              </span>
-                            ) : null}
-                          </div>
-                          <div style={{ fontSize: '12px', color: '#5B6585' }}>
-                            {tpl.mediaSize} · {tpl.dpi} DPI · Code-128
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', gap: '6px' }}>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedTemplateId(tpl.id)}
-                            style={{
-                              height: '30px',
-                              padding: '0 10px',
-                              borderRadius: '8px',
-                              border: '1px solid #D9CFC0',
-                              background: '#FFFFFF',
-                              color: '#162660',
-                              fontSize: '12px',
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Use
-                          </button>
-                          {!tpl.id.startsWith('default-') ? (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const res = await printersApi.deleteLabelTemplate(tpl.id);
-                                if (res.ok && res.data?.bootstrap) {
-                                  setPrintBoot(res.data.bootstrap);
-                                  notify('Template removed.');
-                                }
-                              }}
-                              style={{
-                                height: '30px',
-                                width: '30px',
-                                borderRadius: '8px',
-                                border: 0,
-                                background: '#FDF0EF',
-                                color: '#B42318',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          ) : null}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Assign / Generate Barcode */}
-                  <div
-                    style={{
-                      background: '#FFFFFF',
-                      borderRadius: '16px',
-                      border: '1px solid #E9E1D5',
-                      padding: '16px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '10px',
-                    }}
-                  >
-                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>
-                      Assign / Auto-Generate Variant Barcode
-                    </h3>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                      <select
-                        value={bcProdId}
-                        onChange={(e) => {
-                          setBcProdId(e.target.value);
-                          const p = products.find((x) => x.id === e.target.value);
-                          setBcVarId(p?.variants?.[0]?.id || '');
-                        }}
-                        style={{
-                          height: '38px',
-                          padding: '0 9px',
-                          borderRadius: '9px',
-                          border: '1px solid #D9CFC0',
-                          background: '#FFFFFF',
-                          fontSize: '13px',
-                          color: '#162660',
-                        }}
-                      >
-                        {products.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} ({p.sku})
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={bcVarId}
-                        onChange={(e) => setBcVarId(e.target.value)}
-                        style={{
-                          height: '38px',
-                          padding: '0 9px',
-                          borderRadius: '9px',
-                          border: '1px solid #D9CFC0',
-                          background: '#FFFFFF',
-                          fontSize: '13px',
-                          color: '#162660',
-                        }}
-                      >
-                        {(bcProduct?.variants || []).map((v: any) => (
-                          <option key={v.id} value={v.id}>
-                            {v.variantName || v.sku}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <input
-                        type="text"
-                        value={bcCustomCode}
-                        onChange={(e) => setBcCustomCode(e.target.value)}
-                        placeholder="Leave blank to auto-generate unique Code-128"
-                        style={{
-                          flex: 1,
-                          height: '38px',
-                          padding: '0 10px',
-                          borderRadius: '9px',
-                          border: '1px solid #D9CFC0',
-                          fontSize: '13px',
-                          color: '#162660',
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={busy || !bcVarId}
-                        onClick={() => void handleAssignBarcode()}
-                        style={{
-                          height: '38px',
-                          padding: '0 14px',
-                          borderRadius: '9px',
-                          border: 0,
-                          background: '#162660',
-                          color: '#FFFFFF',
-                          fontSize: '13px',
-                          fontWeight: 700,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <Barcode size={15} /> Assign
-                      </button>
-                    </div>
-                    <div style={{ fontSize: '12px', color: '#5B6585' }}>
-                      Active barcodes stored in database: <b>{barcodes.length}</b>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-
-          {/* TAB 4: PRINT HISTORY */}
-          {!loading && tab === 'history' ? (
-            historyBatches.length === 0 ? (
-              <div
-                style={{
-                  padding: '32px',
-                  borderRadius: '16px',
-                  background: '#FFFFFF',
-                  border: '1px dashed #C8BCAA',
-                  textAlign: 'center',
-                  color: '#5B6585',
-                }}
-              >
-                No completed or cancelled label batches yet.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {historyBatches.map((b) => (
-                  <div
-                    key={b.id}
-                    style={{
-                      padding: '14px 16px',
-                      borderRadius: '14px',
-                      background: '#FFFFFF',
-                      border: '1px solid #E9E1D5',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '12px',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <b>{b.batchNumber}</b>
-                        <span
+                    {shownMatches.map((v) => {
+                      const isPicked = selectedVariantId === v.variantId;
+                      return (
+                        <button
+                          key={v.variantId}
+                          type="button"
+                          aria-pressed={isPicked}
+                          onClick={() => setSelectedVariantId(v.variantId)}
                           style={{
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            padding: '2px 8px',
-                            borderRadius: '999px',
-                            background: b.status === 'printed' ? '#E8F6EE' : '#FDF0EF',
-                            color: b.status === 'printed' ? '#14532D' : '#B42318',
+                            textAlign: 'left',
+                            border: '1px solid #D9CFC0',
+                            borderRadius: '10px',
+                            background: isPicked ? '#D0E6FD' : '#ffffff',
+                            padding: '10px',
+                            minHeight: '44px',
+                            color: '#162660',
+                            cursor: 'pointer',
                           }}
                         >
-                          {b.status === 'printed' ? `Printed (${b.printedQty})` : 'Cancelled'}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '12.5px', color: '#5B6585', marginTop: '3px' }}>
-                        {b.mediaSize} mm · {b.dpi} DPI · {new Date(b.printedAt || b.createdAt).toLocaleString()}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handlePrintBatch(b, true)}
-                      style={{
-                        height: '36px',
-                        padding: '0 13px',
-                        borderRadius: '9px',
-                        border: '1px solid #D9CFC0',
-                        background: '#FAF6F0',
-                        color: '#162660',
-                        fontSize: '13px',
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <Printer size={14} /> Reprint Batch
-                    </button>
+                          <b>{v.name}</b>
+                          <div style={{ fontSize: '12px', overflowWrap: 'anywhere', color: '#454F70' }}>
+                            {[v.productType, v.alias, v.colour, v.size, v.code]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
-                ))}
+
+                  <span style={{ fontSize: '12px', color: '#5B6585' }}>
+                    {query.trim() || articleFilterId
+                      ? `${matchedVariants.length} matches · showing ${shownMatches.length} · refine search if needed`
+                      : allVariants.length > 0
+                        ? `Showing ${shownMatches.length} of ${allVariants.length} active Stock variants · search or scan to filter.`
+                        : 'No active Stock products found yet. Add articles in Stock first.'}
+                  </span>
+
+                  {selectedVariant && (
+                    <div className="polish-selected-barcode" role="status">
+                      <b>Selected barcode</b>
+                      <span>
+                        {[selectedVariant.colour, selectedVariant.size, selectedVariant.code]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </div>
+                  )}
+
+                  <label style={{ fontSize: '13px', fontWeight: 600, display: 'grid', gap: '6px' }}>
+                    Copies (1–250)
+                    <input
+                      aria-label="Replacement copies"
+                      inputMode="numeric"
+                      value={copiesStr}
+                      onChange={(e) => {
+                        if (/^\d{0,3}$/.test(e.target.value)) setCopiesStr(e.target.value);
+                      }}
+                      style={{
+                        display: 'block',
+                        width: '100%',
+                        height: '44px',
+                        border: '1px solid #D9CFC0',
+                        borderRadius: '10px',
+                        padding: '10px',
+                        background: '#ffffff',
+                        color: '#162660',
+                      }}
+                    />
+                  </label>
+
+                  <div
+                    className="polish-label-reasons"
+                    role="group"
+                    aria-label="Reason shortcuts"
+                  >
+                    {REASON_SHORTCUTS.map((rText) => (
+                      <button
+                        key={rText}
+                        type="button"
+                        aria-pressed={reason === rText}
+                        onClick={() => setReason(rText)}
+                      >
+                        {rText}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label style={{ fontSize: '13px', fontWeight: 600, display: 'grid', gap: '6px' }}>
+                    Reason
+                    <input
+                      aria-label="Replacement reason"
+                      maxLength={80}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value.slice(0, 80))}
+                      placeholder="Damaged or missing sticker"
+                      style={{
+                        display: 'block',
+                        width: '100%',
+                        height: '44px',
+                        border: '1px solid #D9CFC0',
+                        borderRadius: '10px',
+                        padding: '10px',
+                        background: '#ffffff',
+                        color: '#162660',
+                      }}
+                    />
+                  </label>
+                </>
+              )}
+
+              {/* Live Scannable Code 128 Label Preview */}
+              {previewRendered && previewRendered.ok && (
+                <div
+                  style={{
+                    background: '#F8F2E9',
+                    borderRadius: '12px',
+                    padding: '12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <img
+                    alt="Scannable Code 128 label preview"
+                    src={previewRendered.src}
+                    style={{
+                      width: '152px',
+                      maxWidth: '100%',
+                      height: 'auto',
+                      background: '#ffffff',
+                      border: '1px solid #E9E1D5',
+                    }}
+                  />
+                  <div style={{ flex: 1, minWidth: '120px', fontSize: '13px' }}>
+                    <b>Actual Code 128</b>
+                    <div>{previewRendered.text}</div>
+                    <div style={{ color: '#5B6585' }}>
+                      {activeMedia.label} · {activeMedia.dpi} DPI
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Readiness Guidance Banner */}
+              <div className="orba-service-guidance" role="status">
+                {labelReadyHint}
               </div>
-            )
-          ) : null}
-        </div>
+
+              {/* Action Buttons (.orba-label-actions) */}
+              <div className="orba-label-actions">
+                <button
+                  type="button"
+                  disabled={!canPrepare}
+                  onClick={handlePrintLabels}
+                  style={{
+                    minHeight: '48px',
+                    border: 0,
+                    borderRadius: '12px',
+                    background: canPrepare ? '#162660' : '#ECE4D8',
+                    color: canPrepare ? '#ffffff' : '#5B6585',
+                    cursor: canPrepare ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  <Printer size={18} strokeWidth={1.8} className="df-icon" aria-hidden="true" />
+                  <span>Print labels · select {labelPrinterButtonName}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!canPrepare}
+                  onClick={handleDownloadLabels}
+                  style={{
+                    minHeight: '48px',
+                    border: 0,
+                    borderRadius: '12px',
+                    background: canPrepare ? '#162660' : '#ECE4D8',
+                    color: canPrepare ? '#ffffff' : '#5B6585',
+                    cursor: canPrepare ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  <Download size={18} strokeWidth={1.8} className="df-icon" aria-hidden="true" />
+                  <span>Prepare and download {prepareCount} labels</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* 5. Label Job History Section */}
+          <div style={{ borderTop: '1px solid #E9E1D5', paddingTop: '10px' }}>
+            <h3 style={{ fontSize: '16px', margin: '0 0 8px' }}>Label job history</h3>
+            <button
+              type="button"
+              onClick={() => setHistoryModalOpen(true)}
+              style={{
+                minHeight: '44px',
+                width: '100%',
+                border: '1px solid #D9CFC0',
+                borderRadius: '10px',
+                background: '#ffffff',
+                color: '#162660',
+                fontWeight: 600,
+                marginBottom: '8px',
+                cursor: 'pointer',
+              }}
+            >
+              View barcode &amp; print history
+            </button>
+
+            {historyRows.map((h) => (
+              <div
+                key={h.id}
+                style={{
+                  padding: '9px 0',
+                  borderBottom: '1px solid #E9E1D5',
+                  fontSize: '13px',
+                }}
+              >
+                <b>{h.title}</b>
+                <div style={{ color: '#5B6585' }}>{h.detail}</div>
+              </div>
+            ))}
+
+            <span style={{ fontSize: '12px', color: '#5B6585', display: 'block', marginTop: '6px' }}>
+              {historyRows.length > 0
+                ? 'Last 20 label jobs. No stock movement from label jobs.'
+                : 'No label jobs yet.'}
+            </span>
+          </div>
+        </section>
       </div>
 
-      {localToast ? (
+      {/* Edit Label Design Studio Dialog (#orba-print-studio) */}
+      <LabelDesignStudioDialog
+        open={designModalOpen}
+        initialDesign={labelDesign}
+        shopName={shopName}
+        initialMedia={activeMedia.key}
+        initialDpi={activeDpi}
+        contextVariants={designContextVariants}
+        selectedVariantId={previewVariant?.variantId || selectedVariantId}
+        saving={savingDesign}
+        onClose={() => setDesignModalOpen(false)}
+        onSave={handleSaveLabelDesign}
+      />
+
+      {/* Barcode & Print History Dialog (#m5-history-dialog) */}
+      <BarcodePrintHistoryDialog
+        open={historyModalOpen}
+        onClose={() => setHistoryModalOpen(false)}
+        sessionJobs={sessionJobs}
+        printJobs={printBoot?.recentJobs || []}
+        batches={batches}
+        barcodes={barcodes}
+      />
+
+      {/* Local Toast fallback */}
+      {localToast && (
         <div
           role="status"
           style={{
             position: 'fixed',
-            left: '16px',
-            right: '16px',
-            bottom: '20px',
-            zIndex: 80,
-            display: 'flex',
-            justifyContent: 'center',
-            pointerEvents: 'none',
+            bottom: '18px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: '#162660',
+            color: '#ffffff',
+            padding: '10px 18px',
+            borderRadius: '999px',
+            fontSize: '13.5px',
+            fontWeight: 500,
+            boxShadow: '0 8px 24px rgba(17,30,80,0.28)',
+            zIndex: 10050,
+            maxWidth: 'calc(100vw - 24px)',
+            textAlign: 'center',
           }}
         >
-          <span
-            style={{
-              minHeight: '44px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              padding: '8px 16px',
-              borderRadius: '12px',
-              background: '#162660',
-              color: '#FFFFFF',
-              fontSize: '13.5px',
-              fontWeight: 600,
-              boxShadow: '0 12px 28px rgba(12,20,50,0.28)',
-            }}
-          >
-            {localToast}
-          </span>
+          {localToast}
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

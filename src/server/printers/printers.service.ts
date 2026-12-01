@@ -79,6 +79,9 @@ export interface LabelTemplateRecord {
   showSalePrice: boolean;
   showBarcodeText: boolean;
   isDefault: boolean;
+  designHeader?: 'product' | 'article' | 'brand';
+  designBrand?: string;
+  designWeight?: 'bold' | 'regular';
   updatedAt: string;
 }
 
@@ -261,6 +264,12 @@ export class PrintersService {
       showSalePrice: row.show_sale_price !== false,
       showBarcodeText: (row.show_barcode_text ?? cfg.showBarcodeText) !== false,
       isDefault: Boolean(row.is_default),
+      designHeader:
+        cfg.designHeader === 'article' || cfg.designHeader === 'brand'
+          ? cfg.designHeader
+          : 'product',
+      designBrand: typeof cfg.designBrand === 'string' ? cfg.designBrand : '',
+      designWeight: cfg.designWeight === 'regular' ? 'regular' : 'bold',
       updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
     };
   }
@@ -816,6 +825,9 @@ export class PrintersService {
       marginsMm: dto.marginsMm,
       showColor: dto.showColor,
       showBarcodeText: dto.showBarcodeText,
+      designHeader: dto.designHeader || 'product',
+      designBrand: dto.designBrand || '',
+      designWeight: dto.designWeight || 'bold',
     };
 
     const baseRow = {

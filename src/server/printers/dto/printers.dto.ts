@@ -61,6 +61,9 @@ export interface SaveLabelTemplateDto {
   showSalePrice: boolean;
   showBarcodeText: boolean;
   isDefault: boolean;
+  designHeader?: 'product' | 'article' | 'brand';
+  designBrand?: string;
+  designWeight?: 'bold' | 'regular';
 }
 
 export interface LogPrintJobDto {
@@ -254,6 +257,13 @@ export function validateSaveLabelTemplateDto(body: Record<string, unknown>): Sav
   const rawMargin = Number(body.marginsMm ?? 1);
   const marginsMm = Number.isFinite(rawMargin) ? Math.min(10, Math.max(0, rawMargin)) : 1;
 
+  const rawHeader = String(body.designHeader || 'product').toLowerCase();
+  const designHeader: 'product' | 'article' | 'brand' =
+    rawHeader === 'article' || rawHeader === 'brand' ? rawHeader : 'product';
+  const designBrand = String(body.designBrand || '').trim().slice(0, 40);
+  const designWeight: 'bold' | 'regular' =
+    String(body.designWeight || 'bold').toLowerCase() === 'regular' ? 'regular' : 'bold';
+
   return {
     name,
     mediaSize,
@@ -270,6 +280,9 @@ export function validateSaveLabelTemplateDto(body: Record<string, unknown>): Sav
     showSalePrice: body.showSalePrice !== false,
     showBarcodeText: body.showBarcodeText !== false,
     isDefault: Boolean(body.isDefault),
+    designHeader,
+    designBrand,
+    designWeight,
   };
 }
 
@@ -300,7 +313,7 @@ export function validateLogPrintJobDto(body: Record<string, unknown>): LogPrintJ
     documentType,
     referenceLabel: String(body.referenceLabel || documentType).trim().slice(0, 120),
     mediaSize: String(body.mediaSize || '80mm').trim().slice(0, 40),
-    copies: Math.min(100, Math.max(1, Math.round(Number(body.copies || 1) || 1))),
+    copies: Math.min(250, Math.max(1, Math.round(Number(body.copies || 1) || 1))),
     saleId,
     labelBatchId,
     status,

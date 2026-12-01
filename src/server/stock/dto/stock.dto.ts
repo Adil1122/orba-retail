@@ -205,6 +205,7 @@ export interface CreateLabelBatchDto {
 export interface UpdateLabelBatchDto {
   action: string;
   itemIds: string[] | null;
+  itemCounts: Array<{ itemId: string; goodCopies: number }> | null;
 }
 
 export interface SizeSetDto {
@@ -937,16 +938,22 @@ export function validateCreateLabelBatchDto(body: any): CreateLabelBatchDto {
 
 export function validateUpdateLabelBatchDto(body: any): UpdateLabelBatchDto {
   const action = sanitizeStr(body?.action, 32).toLowerCase();
-  if (!['mark_printed', 'mark_cancelled'].includes(action)) {
+  if (!['mark_printed', 'mark_cancelled', 'reconcile'].includes(action)) {
     throw new BadRequestException({
       code: 'INVALID_LABEL_ACTION',
-      message: 'Action must be mark_printed or mark_cancelled.',
+      message: 'Action must be mark_printed, mark_cancelled, or reconcile.',
     });
   }
   const itemIds = Array.isArray(body?.itemIds)
     ? body.itemIds.map((id: unknown) => validateUuid(id, 'labelBatchItemId'))
     : null;
-  return { action, itemIds };
+  const itemCounts = Array.isArray(body?.itemCounts)
+    ? body.itemCounts.map((entry: any) => ({
+        itemId: validateUuid(entry?.itemId, 'labelBatchItemId'),
+        goodCopies: toNonNegativeInt(entry?.goodCopies, 'Good copies', 0),
+      }))
+    : null;
+  return { action, itemIds, itemCounts };
 }
 
 export function validateSizeSetDto(body: any): SizeSetDto {

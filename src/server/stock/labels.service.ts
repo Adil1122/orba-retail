@@ -287,27 +287,44 @@ export class LabelsService {
 
     const items: any[] = batch.label_batch_items || [];
     const targetIds = dto.itemIds ? new Set(dto.itemIds) : new Set(items.map((i) => i.id));
+    const countMap = new Map<string, number>();
+    if (dto.itemCounts) {
+      for (const c of dto.itemCounts) {
+        countMap.set(c.itemId, c.goodCopies);
+      }
+    }
 
     for (const item of items) {
-      if (!targetIds.has(item.id)) continue;
       const rem = Math.max(
         0,
         Number(item.requested_qty || 0) - Number(item.printed_qty || 0) - Number(item.cancelled_qty || 0)
       );
       if (rem <= 0) continue;
 
-      if (dto.action === 'mark_printed') {
+      if (dto.action === 'reconcile') {
+        if (!countMap.has(item.id)) continue;
+        const good = Math.min(rem, Math.max(0, Number(countMap.get(item.id) || 0)));
+        if (good <= 0) continue;
         await admin
           .from('label_batch_items')
-          .update({ printed_qty: Number(item.printed_qty || 0) + rem })
+          .update({ printed_qty: Number(item.printed_qty || 0) + good })
           .eq('id', item.id)
           .eq('business_id', ctx.businessId);
       } else {
-        await admin
-          .from('label_batch_items')
-          .update({ cancelled_qty: Number(item.cancelled_qty || 0) + rem })
-          .eq('id', item.id)
-          .eq('business_id', ctx.businessId);
+        if (!targetIds.has(item.id)) continue;
+        if (dto.action === 'mark_printed') {
+          await admin
+            .from('label_batch_items')
+            .update({ printed_qty: Number(item.printed_qty || 0) + rem })
+            .eq('id', item.id)
+            .eq('business_id', ctx.businessId);
+        } else {
+          await admin
+            .from('label_batch_items')
+            .update({ cancelled_qty: Number(item.cancelled_qty || 0) + rem })
+            .eq('id', item.id)
+            .eq('business_id', ctx.businessId);
+        }
       }
     }
 
@@ -334,7 +351,7 @@ export class LabelsService {
       .from('label_batches')
       .update({
         status: nextStatus,
-        ...(dto.action === 'mark_printed'
+        ...(dto.action === 'mark_printed' || (dto.action === 'reconcile' && totalPrt > 0)
           ? { printed_by: ctx.userId, printed_at: new Date().toISOString() }
           : {}),
       })

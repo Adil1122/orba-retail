@@ -62,6 +62,9 @@ export interface LabelTemplateProfile {
   showSalePrice: boolean;
   showBarcodeText: boolean;
   isDefault: boolean;
+  designHeader?: 'product' | 'article' | 'brand';
+  designBrand?: string;
+  designWeight?: 'bold' | 'regular';
   updatedAt: string;
 }
 

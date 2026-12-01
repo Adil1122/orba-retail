@@ -332,3 +332,311 @@ dialog.sf-dialog,#orba-v21-dialog,#fw-bag-dialog,#fw-variant-dialog,#orba-help-d
   }
 }
 
+/* ===== REFERENCE LABELS WORKSPACE & PRINT DESIGN STUDIO (STYLE #38) ===== */
+.zyro-sec-scope .pd-entry-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.zyro-sec-scope .pd-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1 1 140px;
+  min-height: 44px;
+  border: 1px solid #D9CFC0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #162660;
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.zyro-sec-scope .pd-entry:hover {
+  background: #D0E6FD;
+}
+.zyro-sec-scope .zyro-labels-page .df-service-heading h1 {
+  font-weight: 600;
+}
+.zyro-sec-scope .zyro-labels-page .orba-label-card h2,
+.zyro-sec-scope .zyro-labels-page .orba-label-card h3 {
+  font-weight: 600;
+}
+.zyro-sec-scope .zyro-labels-page button {
+  font-weight: 500;
+}
+.zyro-sec-scope .zyro-labels-page .orba-label-actions button,
+.zyro-sec-scope .zyro-labels-page .zyro-label-primary-btn,
+.zyro-sec-scope .zyro-labels-page [aria-label="Labels and printers workspace"] button[aria-pressed="true"],
+.zyro-sec-scope .zyro-labels-page [aria-label="Label source"] button[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+.orba-print-studio-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: #111E5088;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+#orba-print-studio {
+  width: min(940px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid #D9CFC0;
+  border-radius: 18px;
+  color: #162660;
+  background: #ffffff;
+  font: 14px Outfit, 'Segoe UI', Arial, sans-serif;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 24px 60px rgba(17, 30, 80, 0.28);
+}
+#orba-print-studio * {
+  box-sizing: border-box;
+}
+#orba-print-studio .pd-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 20px 24px;
+  border-bottom: 1px solid #E9E1D5;
+  gap: 12px;
+  background: #ffffff;
+}
+#orba-print-studio .pd-head span {
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  font-weight: 600;
+  color: #5B6585;
+}
+#orba-print-studio h2 {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 4px 0;
+}
+#orba-print-studio h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+#orba-print-studio p {
+  margin: 4px 0;
+  line-height: 1.45;
+}
+#orba-print-studio .pd-head p,
+#orba-print-studio .pd-muted,
+#orba-print-studio .pd-previewhead p {
+  color: #5B6585;
+  font-size: 12px;
+}
+#orba-print-studio .pd-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+#orba-print-studio .pd-form {
+  padding: 18px 24px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+#orba-print-studio label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+#orba-print-studio input:not([type="checkbox"]),
+#orba-print-studio select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  background: #ffffff;
+  color: #162660;
+  border: 1px solid #D9CFC0;
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+  font-size: 15px;
+}
+#orba-print-studio .pd-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+#orba-print-studio input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: #162660;
+}
+#orba-print-studio .pd-preview {
+  padding: 18px;
+  background: #F1E4D1;
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 12px;
+}
+#orba-print-studio .pd-previewhead {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+}
+#orba-print-studio .pd-paper {
+  background: #E4D9C9;
+  padding: 12px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 140px;
+  border-radius: 10px;
+  overflow: auto;
+}
+#orba-print-studio .pd-footer {
+  position: sticky;
+  bottom: 0;
+  background: #ffffff;
+  border-top: 1px solid #E9E1D5;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 2;
+  flex-wrap: wrap;
+}
+#orba-print-studio .pd-footer p {
+  font-size: 12px;
+  color: #5B6585;
+}
+#orba-print-studio .pd-footer > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#orba-print-studio button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #D9CFC0;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #162660;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#orba-print-studio button.pd-primary {
+  background: #162660;
+  color: #ffffff;
+  border-color: #162660;
+}
+#orba-print-studio button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+#orba-print-studio .pd-close {
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#orba-print-studio .pd-note {
+  background: #EAF2FD;
+  padding: 12px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+#orba-print-studio :focus-visible {
+  outline: 2px solid #2E46A0;
+  outline-offset: 2px;
+}
+@media (max-width: 650px) {
+  #orba-print-studio {
+    width: calc(100vw - 12px);
+    max-height: calc(100dvh - 12px);
+    border-radius: 13px;
+  }
+  #orba-print-studio .pd-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #orba-print-studio .pd-preview {
+    position: static;
+    order: -1;
+    padding: 12px;
+    gap: 8px;
+  }
+  #orba-print-studio .pd-head,
+  #orba-print-studio .pd-form,
+  #orba-print-studio .pd-footer {
+    padding: 12px;
+  }
+  #orba-print-studio .pd-paper {
+    min-height: 100px;
+    max-height: 172px;
+    padding: 8px;
+    overflow: auto;
+  }
+  #orba-print-studio .pd-paper > img,
+  #orba-print-studio .pd-paper > svg {
+    max-width: 210px !important;
+  }
+  #orba-print-studio .pd-previewhead {
+    align-items: center;
+    gap: 6px;
+  }
+  #orba-print-studio .pd-previewhead label {
+    flex: 1 1 105px;
+  }
+  #orba-print-studio .pd-previewhead > div {
+    flex: 1 1 110px;
+  }
+  #orba-print-studio .pd-head h2 {
+    font-size: 20px;
+  }
+  #orba-print-studio .pd-head p {
+    font-size: 11px;
+  }
+  #orba-print-studio .pd-dpi {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #orba-print-studio .pd-dpi select {
+    width: 110px;
+    min-height: 36px;
+  }
+  #orba-print-studio .pd-footer {
+    gap: 5px;
+  }
+  #orba-print-studio .pd-footer > div {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.2fr;
+    gap: 5px;
+  }
+  #orba-print-studio .pd-footer button {
+    padding: 6px;
+    font-size: 12px;
+  }
+  #orba-print-studio input:not([type="checkbox"]),
+  #orba-print-studio select {
+    font-size: 16px;
+  }
+}
+
+
