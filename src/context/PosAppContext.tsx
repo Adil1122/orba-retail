@@ -218,40 +218,41 @@ export function PosProvider({ children }: { children: React.ReactNode }) {
       }
       const [boardName, query] = boardKey.split('?');
       if (!query && BOARD_TO_CLEAN_PATH[boardName]) {
-        router.push(BOARD_TO_CLEAN_PATH[boardName]);
+        const clean = BOARD_TO_CLEAN_PATH[boardName];
+        if (clean === '/owner' || clean === '/cashier') {
+          router.push('/sell');
+          return;
+        }
+        if (clean === '/stock') {
+          router.push('/inventory');
+          return;
+        }
+        router.push(clean);
         return;
       }
       if (boardName === 'App' && query) {
         const params = new URLSearchParams(query);
         const p = params.get('page');
-        const r = params.get('role');
-        if (!r && p) {
-          const pageRoute: Record<string, string> = {
-            home: '/owner',
+        if (p) {
+          const activePageRoute: Record<string, string> = {
+            sell: '/sell',
             bills: '/bills',
-            khata: '/customers',
+            labels: '/labels',
+            printers: '/printers',
             stock: '/inventory',
             additem: '/inventory/add',
             addstock: '/inventory/add-stock',
             categories: '/inventory/categories',
-            orders: '/orders',
-            cash: '/cash',
-            suppliers: '/purchasing',
-            expenses: '/expenses',
-            staff: '/staff',
-            reports: '/reports',
-            settings: '/settings',
-            chats: '/chats',
-            couriers: '/couriers',
-            printer: '/printer',
           };
-          if (pageRoute[p] && [...params.keys()].length === 1) {
-            router.push(pageRoute[p]);
+          if (activePageRoute[p]) {
+            router.push(activePageRoute[p]);
             return;
           }
+          router.push('/sell');
+          return;
         }
       }
-      router.push(`/screen/${encodeURIComponent(boardName)}${query ? `?${query}` : ''}`);
+      router.push('/sell');
     },
     [router]
   );

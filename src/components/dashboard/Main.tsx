@@ -28,7 +28,12 @@ import {
   SellVariant,
   CompletedSaleRecord,
 } from '@/lib/sellApi';
-import { printSaleReceiptDirect, downloadSaleReceipt } from '@/lib/sellReceiptPrint';
+import {
+  printBillInvoiceDirect,
+  downloadBillInvoice,
+} from '@/lib/sellReceiptPrint';
+import { loadRuntimePrintConfig, printersApi } from '@/lib/printersApi';
+import { isActivePageId } from '@/lib/activeModules';
 import Complete from '@/components/pos/Complete';
 import Customer from '@/components/pos/Customer';
 import Discount from '@/components/pos/Discount';
@@ -304,6 +309,7 @@ class MainBase extends React.Component<any, any> {
   async loadInitialData() {
     this.setState({ loadingData: true, loadError: '' });
     try {
+      void loadRuntimePrintConfig();
       const [boot, catRes, prodRes, heldRes] = await Promise.all([
         sellApi.getBootstrap(),
         sellApi.listCategories(),
@@ -724,7 +730,8 @@ class MainBase extends React.Component<any, any> {
   async handleCompleteSale(pay: any) {
     const s = this.state;
     const syncId = s.clientSyncId || makeClientSyncId();
-    const paper = Number(SET.pr?.paper || 80);
+    const rawPaper = Number(SET.pr?.paper || 80);
+    const paper: 58 | 80 | 210 = rawPaper === 58 ? 58 : rawPaper === 210 ? 210 : 80;
 
     try {
       const res = await sellApi.completeSale({
@@ -732,7 +739,7 @@ class MainBase extends React.Component<any, any> {
         customerId: s.customer?.id || null,
         heldBillId: s.activeHeldBillId || null,
         notes: s.billNote ? s.billNote.trim() : null,
-        renderFormat: paper === 58 ? 'thermal_58mm' : 'thermal_80mm',
+        renderFormat: paper === 58 ? 'thermal_58mm' : paper === 210 ? 'a4' : 'thermal_80mm',
         billDiscount: s.discount
           ? {
               mode: s.discount.mode,
@@ -761,8 +768,17 @@ class MainBase extends React.Component<any, any> {
       let printStatus = 'Receipt ready';
       if (SET.pr?.auto) {
         try {
-          printSaleReceiptDirect(completedSale, paper, false);
-          printStatus = 'Sent to printer';
+          printBillInvoiceDirect(completedSale, paper, false);
+          printStatus = 'Print dialog opened';
+          void printersApi.logPrintJob({
+            printerId: SET.pr?.defaultReceiptPrinterId || null,
+            documentType: paper === 210 ? 'invoice' : 'receipt',
+            referenceLabel: `Bill #${completedSale.billNo}`,
+            mediaSize: paper === 210 ? 'A4' : `${paper}mm`,
+            copies: Number(SET.pr?.copiesCount || (SET.pr?.copies ? 2 : 1)),
+            saleId: completedSale.id || null,
+            status: 'dialog_opened',
+          });
         } catch {
           printStatus = 'Auto print blocked · use Print button';
         }
@@ -886,19 +902,21 @@ class MainBase extends React.Component<any, any> {
 
     const rail = RAIL.map((r) => {
       const on = r.id === 'sell';
+      const active = isActivePageId(r.id);
       return {
         label: r.label,
         d: r.d,
-        href: r.href || '',
-        isLink: !!r.href,
-        isBtn: !r.href,
+        href: '',
+        isLink: false,
+        isBtn: true,
+        disabled: !active,
         current: on ? 'page' : false,
-        fg: on ? '#162660' : '#5B6585',
+        fg: on ? '#162660' : active ? '#5B6585' : '#9AA3B5',
         weight: on ? 700 : 500,
         ring: on ? '#162660' : '#F6F0E7',
-        stroke: on ? '#FFFFFF' : '#162660',
+        stroke: on ? '#FFFFFF' : active ? '#162660' : '#9AA3B5',
         go: () => {
-          if (r.id === 'sell') return;
+          if (r.id === 'sell' || !active) return;
           if (typeof p.onNavigate === 'function') p.onNavigate(r.id);
           else navigateSection(r.id);
         },
@@ -1384,13 +1402,39 @@ class MainBase extends React.Component<any, any> {
       quickChange: lastSale ? 'Give change: Rs ' + n(lastSale.change) : '',
       quickPrintLast: () => {
         if (!lastSale) return;
-        const ok = printSaleReceiptDirect(lastSale, Number(SET.pr?.paper || 80), false);
-        self.setState({ lastPrintStatus: ok ? 'Print dialog opened' : 'Print blocked by browser' });
+        const rawPaper = Number(SET.pr?.paper || 80);
+        const paper: 58 | 80 | 210 = rawPaper === 58 ? 58 : rawPaper === 210 ? 210 : 80;
+        try {
+          const msg = printBillInvoiceDirect(lastSale, paper, false);
+          self.setState({ lastPrintStatus: msg });
+          void printersApi.logPrintJob({
+            printerId: SET.pr?.defaultReceiptPrinterId || null,
+            documentType: paper === 210 ? 'invoice' : 'receipt',
+            referenceLabel: `Bill #${lastSale.billNo}`,
+            mediaSize: paper === 210 ? 'A4' : `${paper}mm`,
+            copies: Number(SET.pr?.copiesCount || (SET.pr?.copies ? 2 : 1)),
+            saleId: lastSale.id || null,
+            status: 'dialog_opened',
+          });
+        } catch {
+          self.setState({ lastPrintStatus: 'Print blocked by browser' });
+        }
       },
       quickDownloadLast: () => {
         if (!lastSale) return;
-        downloadSaleReceipt(lastSale, Number(SET.pr?.paper || 80), false);
+        const rawPaper = Number(SET.pr?.paper || 80);
+        const paper: 58 | 80 | 210 = rawPaper === 58 ? 58 : rawPaper === 210 ? 210 : 80;
+        downloadBillInvoice(lastSale, paper, false);
         self.showToast('ok', 'Receipt #' + lastSale.billNo + ' downloaded');
+        void printersApi.logPrintJob({
+          printerId: SET.pr?.defaultReceiptPrinterId || null,
+          documentType: paper === 210 ? 'invoice' : 'receipt',
+          referenceLabel: `Bill #${lastSale.billNo}`,
+          mediaSize: paper === 210 ? 'A4' : `${paper}mm`,
+          copies: Number(SET.pr?.copiesCount || (SET.pr?.copies ? 2 : 1)),
+          saleId: lastSale.id || null,
+          status: 'downloaded',
+        });
       },
       quickViewBill: () => {
         if (!lastSale) return;
@@ -1611,13 +1655,11 @@ class MainBase extends React.Component<any, any> {
       },
       switchStaff: () => {
         self.setState({ overlay: null });
-        if (typeof p.onNavigate === 'function') p.onNavigate('staff');
-        else navigateSection('staff');
+        self.showToast('info', 'Staff management is coming soon');
       },
       goClose: () => {
         self.setState({ overlay: null });
-        if (typeof p.onNavigate === 'function') p.onNavigate('cash');
-        else navigateSection('cash');
+        self.showToast('info', 'Cash shift management is coming soon');
       },
       toast,
       billSheetStr: sheetOpen ? 'true' : 'false',

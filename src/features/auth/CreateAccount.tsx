@@ -311,10 +311,9 @@ var langs = LANGS.map(function (l) { var on = lang === l[0]; return { code: l[0]
 var why = '', nextLabel = t.nextB, next = function () {}, nextIsLink = false, nextHref = '', secHas = false, secLabel = '', secHref = '';
 var onCodeStep = step === 'code' || step === 'joinCode' || step === 'reset';
 var roleHomePath = function (u) {
-  if (!u || !u.role) return '/owner';
-  if (u.role === 'cashier') return '/cashier';
-  if (u.role === 'inventory') return '/stock';
-  return '/owner';
+  if (!u || !u.role) return '/sell';
+  if (u.role === 'inventory' || u.role === 'stockkeeper') return '/inventory';
+  return '/sell';
 };
 var verifyResetOtpNow = async function () {
   if (s.busy) return null;
@@ -508,7 +507,7 @@ next = async function () {
   }, 450);
 };
 } else if (step === 'ready') {
-nextIsLink = true; nextLabel = t.counterB; nextHref = 'SetupDevice.dc.html'; secHas = true; secLabel = t.homeB; secHref = 'AppHomeShoes.dc.html';
+nextIsLink = false; nextLabel = 'Open Sell Register'; next = function () { if (typeof window !== 'undefined') window.location.assign('/sell'); }; secHas = true; secLabel = 'Open Stock'; secHref = '/inventory';
 } else if (step === 'signin') {
 why = !userTrim ? 'Enter your mobile number or email' : (!userValid ? 'Enter a valid mobile number (03xx...) or email' : (!pw ? 'Enter your password' : (pw.length < 4 ? 'Password must be at least 4 characters' : '')));
 nextLabel = t.signinB;

@@ -1,8 +1,20 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Printer, Check, XCircle, Plus, Barcode } from 'lucide-react';
+import { Printer, Check, XCircle, Plus, Barcode, Download } from 'lucide-react';
 import { stockApi } from '@/lib/stockApi';
+import {
+  loadRuntimePrintConfig,
+  printersApi,
+  type LabelMediaSize,
+  type LabelTemplateProfile,
+} from '@/lib/printersApi';
+import {
+  downloadLabelSheet,
+  printLabelsDirect,
+  renderCode128BarsSvg,
+  type LabelStickerData,
+} from '@/lib/labelPrint';
 import {
   StockModalShell,
   dangerBtnStyle,
@@ -53,17 +65,35 @@ export function LabelsModal({
   const [batchLines, setBatchLines] = useState<Array<{ variantId: string; label: string; qty: number }>>([]);
   const [previewBatch, setPreviewBatch] = useState<any | null>(null);
   const [saving, setSaving] = useState(false);
+  const [shopName, setShopName] = useState('ZYRO Retail');
+  const [labelTemplate, setLabelTemplate] = useState<Partial<LabelTemplateProfile> & { mediaSize: LabelMediaSize }>({
+    mediaSize: '38x25',
+    showShopName: true,
+    showSku: true,
+    showSize: true,
+    showColor: true,
+    showPrice: true,
+    showSalePrice: true,
+    showBarcodeText: true,
+  });
+  const [defaultLabelPrinterId, setDefaultLabelPrinterId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const [bRes, bcRes] = await Promise.all([
+    const [bRes, bcRes, printCfg] = await Promise.all([
       stockApi.listLabelBatches({ status: 'all' }),
       stockApi.listBarcodes({ q: bcSearch }),
+      loadRuntimePrintConfig(),
     ]);
     setLoading(false);
     if (bRes.ok) setBatches(bRes.data.batches || []);
     if (bcRes.ok) setBarcodes(bcRes.data.barcodes || []);
+    if (printCfg) {
+      if (printCfg.shop?.name) setShopName(printCfg.shop.name);
+      if (printCfg.defaultLabelTemplate) setLabelTemplate(printCfg.defaultLabelTemplate);
+      setDefaultLabelPrinterId(printCfg.defaultLabelPrinter?.id || null);
+    }
   }, [bcSearch]);
 
   useEffect(() => {
@@ -184,11 +214,76 @@ export function LabelsModal({
     onChanged(action === 'mark_printed' ? 'Labels marked as printed' : 'Label batch cancelled');
   };
 
-  const handleBrowserPrint = (batch: any) => {
+  const buildStickersForBatch = (batch: any): LabelStickerData[] => {
+    return (batch?.items || []).map((it: any) => ({
+      shopName,
+      productName: it.productName || 'Product',
+      sku: it.sku || '',
+      barcode: it.barcode || it.sku || '000000',
+      variantLabel: it.variantLabel || '',
+      price: Number(it.price || 0),
+      salePrice: it.salePrice != null ? Number(it.salePrice) : null,
+      currency: 'PKR',
+      quantity: Math.max(1, Number(it.remainingQty || it.requestedQty || 1)),
+    }));
+  };
+
+  const resolveBatchTemplate = (batch: any): Partial<LabelTemplateProfile> & { mediaSize: LabelMediaSize } => {
+    const rawMedia = String(batch?.mediaSize || labelTemplate.mediaSize || '38x25');
+    const mediaSize: LabelMediaSize = (['38x25', '38.1x25.4', '50x30', '50x25', 'A4'] as LabelMediaSize[]).includes(
+      rawMedia as LabelMediaSize
+    )
+      ? (rawMedia as LabelMediaSize)
+      : labelTemplate.mediaSize || '38x25';
+    return { ...labelTemplate, mediaSize };
+  };
+
+  const handleDirectPrint = (batch: any) => {
     setPreviewBatch(batch);
-    setTimeout(() => {
-      if (typeof window !== 'undefined') window.print();
-    }, 150);
+    const stickers = buildStickersForBatch(batch);
+    if (stickers.length === 0) {
+      setError('This label batch has no items to print.');
+      return;
+    }
+    const tpl = resolveBatchTemplate(batch);
+    try {
+      const msg = printLabelsDirect(stickers, tpl, batch.batchNumber || 'Label Batch');
+      onChanged(msg);
+      const totalCopies = stickers.reduce((acc, s) => acc + Math.max(1, Number(s.quantity || 1)), 0);
+      void printersApi.logPrintJob({
+        printerId: defaultLabelPrinterId,
+        documentType: 'label',
+        referenceLabel: batch.batchNumber || 'Label Batch',
+        mediaSize: tpl.mediaSize,
+        copies: totalCopies,
+        labelBatchId: batch.id || null,
+        status: 'dialog_opened',
+      });
+    } catch (e: any) {
+      setError(e?.message || 'Could not open label print dialog.');
+    }
+  };
+
+  const handleDownloadBatchSheet = (batch: any) => {
+    const stickers = buildStickersForBatch(batch);
+    if (stickers.length === 0) return;
+    const tpl = resolveBatchTemplate(batch);
+    try {
+      const msg = downloadLabelSheet(stickers, tpl, batch.batchNumber || 'ZYRO_Labels');
+      onChanged(msg);
+      const totalCopies = stickers.reduce((acc, s) => acc + Math.max(1, Number(s.quantity || 1)), 0);
+      void printersApi.logPrintJob({
+        printerId: defaultLabelPrinterId,
+        documentType: 'label',
+        referenceLabel: batch.batchNumber || 'Label Batch',
+        mediaSize: tpl.mediaSize,
+        copies: totalCopies,
+        labelBatchId: batch.id || null,
+        status: 'downloaded',
+      });
+    } catch (e: any) {
+      setError(e?.message || 'Could not download label sheet.');
+    }
   };
 
   return (
@@ -267,10 +362,21 @@ export function LabelsModal({
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <b>Print Preview — {previewBatch.batchNumber} ({previewBatch.mediaSize} mm)</b>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button type="button" style={{ ...primaryBtnStyle, height: '34px', fontSize: '12.5px' }} onClick={() => window.print()}>
-                  <Printer size={14} /> Print Sheet
+              <b>Print Preview — {previewBatch.batchNumber} ({resolveBatchTemplate(previewBatch).mediaSize})</b>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  style={{ ...primaryBtnStyle, height: '34px', fontSize: '12.5px' }}
+                  onClick={() => handleDirectPrint(previewBatch)}
+                >
+                  <Printer size={14} /> Print Labels
+                </button>
+                <button
+                  type="button"
+                  style={{ ...secondaryBtnStyle, height: '34px', fontSize: '12.5px' }}
+                  onClick={() => handleDownloadBatchSheet(previewBatch)}
+                >
+                  <Download size={14} /> Download Sheet
                 </button>
                 {canWrite && previewBatch.remainingQty > 0 ? (
                   <button
@@ -287,28 +393,44 @@ export function LabelsModal({
                 </button>
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))', gap: '8px' }}>
-              {(previewBatch.items || []).map((it: any) => (
-                <div
-                  key={it.id}
-                  style={{
-                    padding: '10px',
-                    borderRadius: '8px',
-                    background: '#FFFFFF',
-                    border: '1px dashed #8A8276',
-                    fontFamily: 'monospace',
-                    fontSize: '11.5px',
-                  }}
-                >
-                  <div style={{ fontWeight: 700, fontFamily: 'Outfit, sans-serif', fontSize: '12.5px' }}>{it.productName}</div>
-                  <div>{it.variantLabel} · ×{it.remainingQty || it.requestedQty}</div>
-                  <div style={{ margin: '6px 0', letterSpacing: '2px', fontWeight: 700 }}>||||| || |||| | |||</div>
-                  <div>{it.barcode || it.sku}</div>
-                  <div style={{ fontWeight: 700, marginTop: '2px' }}>
-                    PKR {Number(it.salePrice || it.price).toLocaleString()}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))', gap: '8px' }}>
+              {(previewBatch.items || []).map((it: any) => {
+                const code = String(it.barcode || it.sku || '000000');
+                const barsSvg = renderCode128BarsSvg(code, 30, '100%');
+                const svgDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(barsSvg)}`;
+                return (
+                  <div
+                    key={it.id}
+                    style={{
+                      padding: '10px',
+                      borderRadius: '8px',
+                      background: '#FFFFFF',
+                      border: '1px dashed #8A8276',
+                      fontSize: '11.5px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '3px',
+                    }}
+                  >
+                    <div style={{ fontSize: '10px', color: '#5B6585', fontWeight: 700, textTransform: 'uppercase' }}>{shopName}</div>
+                    <div style={{ fontWeight: 700, fontFamily: 'Outfit, sans-serif', fontSize: '12.5px' }}>{it.productName}</div>
+                    <div style={{ color: '#454F70', fontSize: '11px' }}>
+                      {it.variantLabel} · ×{it.remainingQty || it.requestedQty}
+                    </div>
+                    <img
+                      src={svgDataUri}
+                      alt={`Barcode ${code}`}
+                      style={{ width: '100%', height: '30px', display: 'block', margin: '4px 0 2px' }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontFamily: 'monospace' }}>
+                      <span style={{ fontSize: '11px' }}>{code}</span>
+                      <span style={{ fontWeight: 700, fontFamily: 'Outfit, sans-serif' }}>
+                        Rs {Number(it.salePrice || it.price || 0).toLocaleString()}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         ) : null}
@@ -347,7 +469,7 @@ export function LabelsModal({
                       <button
                         type="button"
                         style={{ ...secondaryBtnStyle, height: '34px', padding: '0 12px', fontSize: '12.5px' }}
-                        onClick={() => handleBrowserPrint(b)}
+                        onClick={() => handleDirectPrint(b)}
                       >
                         <Printer size={14} /> Preview & Print
                       </button>

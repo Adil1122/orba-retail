@@ -9,33 +9,34 @@ export const DEFAULT_NAV_GROUPS: NavGroup[] = [
   {
     label: 'Workspaces',
     items: [
-      { href: '/owner', label: 'Owner Home', icon: 'home' },
-      { href: '/cashier', label: 'Cashier Home', icon: 'bag' },
-      { href: '/stock', label: 'Stockkeeper Home', icon: 'box' },
-      { href: '/sell', label: 'POS Register', icon: 'grid' },
+      { href: '/owner', label: 'Owner Home', icon: 'home', disabled: true },
+      { href: '/cashier', label: 'Cashier Home', icon: 'bag', disabled: true },
+      { href: '/stock', label: 'Stockkeeper Home', icon: 'box', disabled: true },
+      { href: '/sell', label: 'Sell (POS)', icon: 'grid' },
     ],
   },
   {
-    label: 'Operations',
+    label: 'Core Operations',
     items: [
+      { href: '/inventory', label: 'Stock', icon: 'box' },
       { href: '/bills', label: 'Bill Book', icon: 'receipt' },
-      { href: '/inventory', label: 'Inventory & Stock', icon: 'box' },
-      { href: '/customers', label: 'Khata & Customers', icon: 'users' },
-      { href: '/orders', label: 'Orders', icon: 'truck' },
-      { href: '/purchasing', label: 'Suppliers & POs', icon: 'truck' },
-      { href: '/cash', label: 'Cash & Bank', icon: 'cash' },
-      { href: '/expenses', label: 'Expenses', icon: 'receipt' },
-      { href: '/reports', label: 'Reports', icon: 'chart' },
-      { href: '/staff', label: 'Staff & Pay', icon: 'users' },
+      { href: '/labels', label: 'Labels', icon: 'barcode' },
+      { href: '/printers', label: 'Printers', icon: 'printer' },
+      { href: '/customers', label: 'Khata & Customers', icon: 'users', disabled: true },
+      { href: '/orders', label: 'Orders', icon: 'truck', disabled: true },
+      { href: '/purchasing', label: 'Suppliers & POs', icon: 'truck', disabled: true },
+      { href: '/cash', label: 'Cash & Bank', icon: 'cash', disabled: true },
+      { href: '/expenses', label: 'Expenses', icon: 'receipt', disabled: true },
+      { href: '/reports', label: 'Reports', icon: 'chart', disabled: true },
+      { href: '/staff', label: 'Staff & Pay', icon: 'users', disabled: true },
     ],
   },
   {
     label: 'Integrations & System',
     items: [
-      { href: '/chats', label: 'WhatsApp Chats', icon: 'chat' },
-      { href: '/couriers', label: 'Couriers', icon: 'truck' },
-      { href: '/settings', label: 'Settings', icon: 'gear' },
-      { href: '/modules', label: 'All 57 Modules', icon: 'grid' },
+      { href: '/chats', label: 'WhatsApp Chats', icon: 'chat', disabled: true },
+      { href: '/couriers', label: 'Couriers', icon: 'truck', disabled: true },
+      { href: '/settings', label: 'Settings', icon: 'gear', disabled: true },
     ],
   },
 ];
@@ -57,7 +58,7 @@ export function Sidebar({ groups = DEFAULT_NAV_GROUPS, onNavigate, className = '
         .join(' ')}
     >
       <div className="h-16 px-4 border-b border-[#F6F0E7] flex items-center justify-between shrink-0">
-        <Link href="/owner" className="no-underline text-[#162660]">
+        <Link href="/sell" className="no-underline text-[#162660]">
           <ZyroLogo size={32} />
         </Link>
       </div>

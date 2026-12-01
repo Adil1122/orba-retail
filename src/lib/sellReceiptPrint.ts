@@ -422,3 +422,181 @@ export function downloadSaleReceipt(
   }
   return `Downloaded Orba_RECEIPT_${sale.billNo}_${media}${isCopy ? '_COPY' : ''}.html`;
 }
+
+/**
+ * Builds a clean, print-ready A4 business invoice (for Bill Book & A4 printers)
+ * preserving full immutable historical line items, discounts, payment history, and balance.
+ */
+export function buildA4InvoiceHtml(sale: CompletedSaleRecord, isCopy = false): string {
+  const rc: Record<string, any> = (SET && SET.rc) || {};
+  const shopName = String(sale.shop?.name || SET?.shop?.name || 'ZYRO Shop').trim();
+  const addressLine = [sale.shop?.branch, sale.shop?.address, sale.shop?.city, sale.shop?.phone]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .join(' · ');
+  const recordedText = formatRecordedAt(sale);
+  const lines = Array.isArray(sale.lines) ? sale.lines : [];
+  const parts = Array.isArray(sale.parts) ? sale.parts : [];
+  const total = Number(sale.total || 0);
+  const paidAmount = Number(sale.paidAmount ?? Math.max(0, total - Number(sale.dueAmount || 0)));
+  const dueAmount = Math.max(0, Number(sale.dueAmount || 0));
+  const statusLabel = dueAmount <= 0 ? 'PAID IN FULL' : paidAmount > 0 ? 'PARTIALLY PAID' : 'UNPAID';
+  const lookupCode = billLookupCode(sale.billNo);
+  const days = Number(rc.days != null ? rc.days : 7);
+  const footText = String(rc.foot || 'Shukriya! Please visit again.').replace(/\{days\}/g, String(days));
+
+  const rowsHtml = lines
+    .map(
+      (l, idx) =>
+        `<tr>` +
+        `<td class="num">${idx + 1}</td>` +
+        `<td><strong>${escHtml(l.name)}</strong>${l.variant ? `<div class="sub">${escHtml(l.variant)}${l.sku ? ` · ${escHtml(l.sku)}` : ''}</div>` : ''}</td>` +
+        `<td class="num">${Number(l.qty || 0)}</td>` +
+        `<td class="num">Rs ${fmtMoney(Number(l.price || 0))}</td>` +
+        `<td class="num">${Number(l.disc || 0) > 0 ? `-Rs ${fmtMoney(Number(l.disc))}` : '—'}</td>` +
+        `<td class="num"><strong>Rs ${fmtMoney(l.total != null ? Number(l.total) : Number(l.price || 0) * Number(l.qty || 0))}</strong></td>` +
+        `</tr>`
+    )
+    .join('');
+
+  const paymentsHtml = parts
+    .map(
+      (p: any) =>
+        `<tr>` +
+        `<td>${escHtml(p.method)}</td>` +
+        `<td>${escHtml(p.ref || '—')}</td>` +
+        `<td>${escHtml(p.paidDateLabel ? `${p.paidDateLabel} ${p.paidTimeLabel || ''}` : recordedText)}</td>` +
+        `<td class="num"><strong>Rs ${fmtMoney(Number(p.amount || 0))}</strong></td>` +
+        `</tr>`
+    )
+    .join('');
+
+  return (
+    `<!doctype html><html lang="en"><head>` +
+    `<meta charset="utf-8" /><title>Invoice #${escHtml(sale.billNo)}</title>` +
+    `<style>` +
+    `@page { size: A4 portrait; margin: 14mm; }` +
+    `* { box-sizing: border-box; }` +
+    `body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif; color: #162660; background: #fff; font-size: 13px; line-height: 1.45; }` +
+    `main { max-width: 182mm; margin: 0 auto; }` +
+    `.top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #162660; padding-bottom: 14px; margin-bottom: 18px; }` +
+    `h1 { margin: 0 0 4px; font-size: 22px; }` +
+    `.sub { color: #5b6585; font-size: 12px; }` +
+    `.badge { display: inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; background: ${dueAmount <= 0 ? '#E8F6EE' : paidAmount > 0 ? '#FEF3C7' : '#FDF0EF'}; color: ${dueAmount <= 0 ? '#14532D' : paidAmount > 0 ? '#92400E' : '#B42318'}; }` +
+    `.meta { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; background: #FAF7F2; border: 1px solid #E9E1D5; border-radius: 10px; padding: 12px 14px; }` +
+    `table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }` +
+    `th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #5b6585; padding: 8px 10px; border-bottom: 1.5px solid #D9CFC0; background: #F8F2E9; }` +
+    `td { padding: 9px 10px; border-bottom: 1px solid #EEE7DC; vertical-align: top; }` +
+    `.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }` +
+    `.totals { width: 280px; margin-left: auto; border: 1px solid #E9E1D5; border-radius: 10px; padding: 12px 14px; background: #FAF7F2; }` +
+    `.trow { display: flex; justify-content: space-between; margin: 4px 0; }` +
+    `.trow.grand { font-size: 16px; font-weight: 700; border-top: 1px dashed #B5AA9A; padding-top: 8px; margin-top: 8px; }` +
+    `.foot { margin-top: 24px; padding-top: 12px; border-top: 1px dashed #C8BCAA; display: flex; justify-content: space-between; align-items: center; gap: 16px; }` +
+    `</style></head><body><main>` +
+    `<div class="top">` +
+    `<div><h1>${escHtml(shopName)}</h1>${addressLine ? `<div class="sub">${escHtml(addressLine)}</div>` : ''}${rc.top ? `<div class="sub"><strong>${escHtml(rc.top)}</strong></div>` : ''}</div>` +
+    `<div style="text-align:right"><div style="font-size:18px;font-weight:700">INVOICE #${escHtml(sale.billNo)}${isCopy ? ' (COPY)' : ''}</div><div class="sub">${escHtml(sale.receiptNumber || `RCP-${sale.billNo}`)}</div><div style="margin-top:6px"><span class="badge">${statusLabel}</span></div></div>` +
+    `</div>` +
+    `<div class="meta">` +
+    `<div><div class="sub">Customer</div><strong>${escHtml(sale.customer?.name || 'Walk-in Customer')}</strong>${sale.customer?.phone ? `<div class="sub">${escHtml(sale.customer.phone)}</div>` : ''}</div>` +
+    `<div style="text-align:right"><div class="sub">Date &amp; Cashier</div><strong>${escHtml(recordedText)}</strong><div class="sub">Cashier: ${escHtml(sale.staff || 'Staff')}</div></div>` +
+    `</div>` +
+    `<table><thead><tr><th class="num">#</th><th>Item &amp; Variant</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Discount</th><th class="num">Total</th></tr></thead><tbody>${rowsHtml}</tbody></table>` +
+    `<div class="totals">` +
+    `<div class="trow"><span>Subtotal</span><span>Rs ${fmtMoney(Number(sale.subtotal || 0))}</span></div>` +
+    (Number(sale.discount || 0) > 0 ? `<div class="trow"><span>Discount</span><span>-Rs ${fmtMoney(Number(sale.discount))}</span></div>` : '') +
+    (Number(sale.tax || 0) > 0 ? `<div class="trow"><span>Tax</span><span>Rs ${fmtMoney(Number(sale.tax))}</span></div>` : '') +
+    `<div class="trow grand"><span>Grand Total</span><span>Rs ${fmtMoney(total)}</span></div>` +
+    `<div class="trow"><span>Amount Paid</span><span>Rs ${fmtMoney(paidAmount)}</span></div>` +
+    `<div class="trow" style="font-weight:700;color:${dueAmount > 0 ? '#B42318' : '#14532D'}"><span>Balance Due</span><span>Rs ${fmtMoney(dueAmount)}</span></div>` +
+    `</div>` +
+    (parts.length > 0
+      ? `<h3 style="margin:18px 0 8px;font-size:13px;text-transform:uppercase;color:#5b6585">Payment History</h3>` +
+        `<table><thead><tr><th>Method</th><th>Reference</th><th>Recorded</th><th class="num">Amount</th></tr></thead><tbody>${paymentsHtml}</tbody></table>`
+      : '') +
+    `<div class="foot"><div><div>${escHtml(footText)}</div>${days > 0 ? `<div class="sub">Return/exchange policy: ${escHtml(days)} days, subject to shop approval.</div>` : ''}</div><div style="text-align:center">${renderCode128Svg(lookupCode)}<div class="sub" style="font-family:monospace">${lookupCode}</div></div></div>` +
+    `</main></body></html>`
+  );
+}
+
+/**
+ * Prints a bill/invoice either as thermal (58mm/80mm) or full A4 depending on paperMm.
+ */
+export function printBillInvoiceDirect(
+  sale: CompletedSaleRecord,
+  paperMm: 58 | 80 | 210 = 80,
+  isCopy = false
+): string {
+  if (paperMm !== 210) {
+    return printSaleReceiptDirect(sale, paperMm, isCopy);
+  }
+  if (typeof document === 'undefined') return 'Printing requires a browser.';
+  const html = buildA4InvoiceHtml(sale, isCopy);
+  const existing = document.getElementById('zyro-print-frame');
+  if (existing) existing.remove();
+  const iframe = document.createElement('iframe');
+  iframe.id = 'zyro-print-frame';
+  iframe.title = 'Print A4 invoice';
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText =
+    'position:fixed;left:-9999px;top:0;width:850px;height:1100px;border:0;visibility:hidden;pointer-events:none;';
+  document.body.appendChild(iframe);
+
+  let finished = false;
+  const cleanup = () => {
+    if (finished) return;
+    finished = true;
+    try {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    } catch {
+      // ignore
+    }
+  };
+
+  const doc = iframe.contentDocument || iframe.contentWindow?.document;
+  if (!doc || !iframe.contentWindow) {
+    cleanup();
+    throw new Error('Could not initialize invoice print frame.');
+  }
+  doc.open();
+  doc.write(html);
+  doc.close();
+  setTimeout(() => {
+    try {
+      const win = iframe.contentWindow;
+      if (!win) return cleanup();
+      win.addEventListener('afterprint', cleanup, { once: true });
+      win.focus();
+      win.print();
+      setTimeout(cleanup, 60_000);
+    } catch {
+      cleanup();
+    }
+  }, 140);
+  return 'Print dialog opened (A4 invoice).';
+}
+
+export function downloadBillInvoice(
+  sale: CompletedSaleRecord,
+  paperMm: 58 | 80 | 210 = 80,
+  isCopy = false
+): string {
+  if (paperMm !== 210) {
+    return downloadSaleReceipt(sale, paperMm, isCopy);
+  }
+  if (typeof document === 'undefined') return 'Download requires a browser.';
+  const html = buildA4InvoiceHtml(sale, isCopy);
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `ZYRO_INVOICE_${sale.billNo}_A4${isCopy ? '_COPY' : ''}.html`;
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+  }
+  return `Downloaded ZYRO_INVOICE_${sale.billNo}_A4.html`;
+}

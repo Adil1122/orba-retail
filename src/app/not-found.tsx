@@ -31,32 +31,32 @@ export default function NotFoundPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
           <Link
-            href="/"
+            href="/sell"
             className="bk h-12 px-4 rounded-[12px] bg-[#162660] text-white font-semibold text-[15px] no-underline flex items-center justify-center gap-2"
           >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>Welcome page</span>
+            <ShoppingBag className="w-4 h-4 shrink-0" />
+            <span>Sell Register</span>
           </Link>
           <Link
-            href="/owner"
+            href="/inventory"
+            className="bs h-12 px-4 rounded-[12px] bg-white text-[#162660] border border-[#D9CFC0] font-semibold text-[15px] no-underline flex items-center justify-center gap-2"
+          >
+            <LayoutGrid className="w-4 h-4 shrink-0" />
+            <span>Stock</span>
+          </Link>
+          <Link
+            href="/bills"
             className="bs h-12 px-4 rounded-[12px] bg-white text-[#162660] border border-[#D9CFC0] font-semibold text-[15px] no-underline flex items-center justify-center gap-2"
           >
             <Home className="w-4 h-4 shrink-0" />
-            <span>Owner Home</span>
+            <span>Bill Book</span>
           </Link>
           <Link
-            href="/sell"
-            className="bs h-12 px-4 rounded-[12px] bg-white text-[#162660] border border-[#D9CFC0] font-semibold text-[15px] no-underline flex items-center justify-center gap-2"
-          >
-            <ShoppingBag className="w-4 h-4 shrink-0" />
-            <span>POS Register</span>
-          </Link>
-          <Link
-            href="/modules"
+            href="/printers"
             className="bs h-12 px-4 rounded-[12px] bg-[#EEF5FE] text-[#162660] border border-[#B5D3F5] font-semibold text-[15px] no-underline flex items-center justify-center gap-2"
           >
-            <LayoutGrid className="w-4 h-4 shrink-0" />
-            <span>All 57 Modules</span>
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>Printers</span>
           </Link>
         </div>
       </div>

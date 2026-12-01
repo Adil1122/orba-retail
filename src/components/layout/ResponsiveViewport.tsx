@@ -9,6 +9,7 @@ import { getModuleComponent } from '@/components/modules/ModuleRegistry';
 import { ModuleSwitcherDrawer } from './ModuleSwitcherDrawer';
 import { Toast } from '@/components/ui/Toast';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { defaultActivePathForRole, isActiveAppPath } from '@/lib/activeModules';
 
 const PUBLIC_AUTH_MODULES = new Set<ModuleName>([
   'CreateAccount',
@@ -46,7 +47,6 @@ export function ResponsiveViewport({
     lang,
     setKit,
     setLang,
-    setDrawerOpen,
     toastMessage,
     authUser,
     authLoading,
@@ -58,12 +58,23 @@ export function ResponsiveViewport({
 
   const isPublicRoute =
     PUBLIC_AUTH_MODULES.has(moduleName) || PUBLIC_PATHS.has(pathname);
+  const isBlockedInactiveRoute =
+    !isPublicRoute && !isActiveAppPath(pathname);
 
   useEffect(() => {
     if (!isPublicRoute && !authLoading && !authUser) {
       router.replace('/login');
+      return;
     }
-  }, [isPublicRoute, authLoading, authUser, router]);
+    if (isBlockedInactiveRoute && !authLoading && authUser) {
+      const target = defaultActivePathForRole(
+        (authUser as any)?.role || (authUser as any)?.roleName
+      );
+      if (pathname !== target) {
+        router.replace(target);
+      }
+    }
+  }, [isPublicRoute, isBlockedInactiveRoute, authLoading, authUser, pathname, router]);
 
   const computedProps = useMemo(() => {
     const vw = viewport.width;
@@ -113,12 +124,16 @@ export function ResponsiveViewport({
 
   const isStandaloneModal = meta?.kind === 'modal';
 
-  if (!isPublicRoute && (authLoading || !authUser)) {
+  if (!isPublicRoute && (authLoading || !authUser || isBlockedInactiveRoute)) {
     return (
       <div className="min-h-[100dvh] w-full flex items-center justify-center bg-[#F1E4D1] p-6">
         <div className="w-full max-w-md rounded-2xl bg-white border border-[#E9E1D5] p-6 shadow-sm">
           <p className="text-sm font-semibold text-[#162660] mb-3">
-            {authLoading ? 'Checking your session…' : 'Redirecting to sign in…'}
+            {authLoading
+              ? 'Checking your session…'
+              : isBlockedInactiveRoute
+                ? 'This module is coming soon. Redirecting to your active workspace…'
+                : 'Redirecting to sign in…'}
           </p>
           <LoadingState rows={3} />
         </div>
@@ -143,22 +158,6 @@ export function ResponsiveViewport({
       ) : (
         <Component {...computedProps} />
       )}
-
-      {/* Slim, unobtrusive edge tab for switching screens, shop types & languages */}
-      <button
-        type="button"
-        onClick={() => setDrawerOpen(true)}
-        aria-label="Open ZYRO screen and module switcher"
-        title="Screens & Modules (press `)"
-        className="fixed right-0 top-1/2 -translate-y-1/2 z-40 w-[18px] sm:w-[22px] hover:w-[28px] h-[64px] sm:h-[78px] rounded-l-[10px] bg-[#162660]/60 hover:bg-[#162660] text-white border-0 flex items-center justify-center p-0 transition-all shadow-md"
-      >
-        <span
-          className="text-[10px] sm:text-[11px] font-bold tracking-[0.06em]"
-          style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
-        >
-          Screens
-        </span>
-      </button>
 
       <ModuleSwitcherDrawer currentTitle={title || meta?.title} currentModule={moduleName} />
       <Toast open={Boolean(toastMessage)} message={toastMessage || ''} />

@@ -3,6 +3,8 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { AuthController } from './auth/auth.controller';
+import { BillsController } from './bills/bills.controller';
+import { PrintersController } from './printers/printers.controller';
 import { SellController } from './sell/sell.controller';
 import { StockController } from './stock/stock.controller';
 
@@ -22,6 +24,7 @@ export async function getNestContext(): Promise<INestApplicationContext> {
   if (!g[CONTEXT_KEY]) {
     g[CONTEXT_KEY] = NestFactory.createApplicationContext(AppModule, {
       logger: false,
+      abortOnError: false,
     }).catch((err: any) => {
       console.error('[NestBootstrap] Failed to initialize AppModule:', err?.message || err);
       g[CONTEXT_KEY] = null;
@@ -44,4 +47,14 @@ export async function getStockController(): Promise<StockController> {
 export async function getSellController(): Promise<SellController> {
   const ctx = await getNestContext();
   return ctx.get(SellController);
+}
+
+export async function getBillsController(): Promise<BillsController> {
+  const ctx = await getNestContext();
+  return ctx.get(BillsController);
+}
+
+export async function getPrintersController(): Promise<PrintersController> {
+  const ctx = await getNestContext();
+  return ctx.get(PrintersController);
 }

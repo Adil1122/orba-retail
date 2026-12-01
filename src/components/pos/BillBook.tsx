@@ -1,205 +1,1908 @@
-// @ts-nocheck
 'use client';
 
-import React from 'react';
-import { dcStyle, dcStr, dcLinkClick, dcHref } from '@/lib/dcRuntime';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BILLS,
-  ICONS,
-  POS,
-  SET,
-  billFbrNo,
-  billFee,
-  billGoods,
-  billItems,
-  billLines,
-  billMethod,
-  billTotal,
-  custById,
-  digits,
-  fbrNo,
-  fwBill,
-  fwMode,
-  initials,
-  n,
-  navigateSection,
-  oi5State,
-  oi6Entitlement,
-  oi6Money,
-  oi6Return,
-  oi6ReturnBlock,
-  oi6ReturnQuote,
-  oi6Returns,
-  oi6State,
-  oi7Status,
-  orbaAttemptLatest,
-  orbaBillOutput,
-  orbaConfirmPaper,
-  orbaQuickState,
-  phoneFmt,
-  qrPath,
-  rs,
-  taxIn,
-  toInt,
-  v21State,
-  v21UI
-} from '@/lib/common';
+  AlertCircle,
+  Banknote,
+  Calendar,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  CreditCard,
+  Download,
+  FileText,
+  Printer,
+  Receipt,
+  RefreshCw,
+  Search,
+  Share2,
+  SlidersHorizontal,
+  User,
+  Wallet,
+  X,
+} from 'lucide-react';
+import {
+  billsApi,
+  type BillDetailRecord,
+  type BillListItem,
+  type BillPaymentStatus,
+  type BillsListResponse,
+} from '@/lib/billsApi';
+import {
+  loadRuntimePrintConfig,
+  printersApi,
+  type PrintersBootstrapResponse,
+} from '@/lib/printersApi';
+import {
+  downloadBillInvoice,
+  printBillInvoiceDirect,
+} from '@/lib/sellReceiptPrint';
+import type { CompletedSaleRecord } from '@/lib/sellApi';
 
-var __G: any = typeof window !== 'undefined' ? window : globalThis;
-
-const DEFAULT_PROPS: Record<string, any> = {
-  "role": "cashier",
-  "size": "wide",
-  "w": 1032,
-  "h": 736,
-  "demo": "none",
-  "kit": "clothing"
-};
-
-var LAY = {
-  wide: { padX: 28, padY: 22, padB: 22, h1: 26, listW: '400px', searchMin: 220, sheetAlign: 'center', sheetW: '480px', sheetR: '20px' },
-  medium: { padX: 20, padY: 16, padB: 16, h1: 24, listW: '340px', searchMin: 180, sheetAlign: 'center', sheetW: '460px', sheetR: '20px' },
-  phone: { padX: 16, padY: 14, padB: 14, h1: 22, listW: '100%', searchMin: 160, sheetAlign: 'flex-end', sheetW: '100%', sheetR: '22px 22px 0 0' }
-};
-var PR = {
-  printed: { text: 'Test print OK · 80 mm', short: 'test print OK', bg: '#E8F6EE', fg: '#14532D', d: ICONS.checkCircle },
-  copy: { text: 'Copy reprinted · test OK · owner approved', short: 'copy reprinted, test OK', bg: '#E8F6EE', fg: '#14532D', d: ICONS.checkCircle },
-  unknown: { text: 'Printer didn’t confirm. Check for a receipt first.', short: 'print not confirmed', bg: '#FFF3C4', fg: '#6B4E00', d: ICONS.warn },
-  failed: { text: 'Test print failed', short: 'test print failed', bg: '#FDF0EF', fg: '#B42318', d: ICONS.err },
-  queued: { text: 'Queued for the printer', short: 'queued', bg: '#EAF2FD', fg: '#24398A', d: ICONS.clock }
-};
-class BillBookBase extends React.Component<any, any> {
-  static defaultProps = DEFAULT_PROPS;
-
-  constructor(props) {
-    super(props);
-    var p = props || {}, demo = p.demo || 'none';
-    var focus=__G.__orbaQuickMode?orbaQuickState().focusBill:null;if(focus)orbaQuickState().focusBill=null;var start = focus||p.bill || (demo === 'refund' ? 1036 : demo === 'reprint' ? 1037 : 1043);
-    if (demo === 'refund') start = 1036; if (demo === 'reprint') start = 1037;
-    var paidIn = p.paid || {}, printsIn = p.prints || {};
-    var st = {}; BILLS.forEach(function (b) { var pd = paidIn[b.no]; st[b.no] = { print: printsIn[b.no] || b.print, refundOwed: pd ? Math.max(0, b.refundOwed - pd.amt) : b.refundOwed, refundPaid: pd ? pd.amt : 0, ref: pd ? pd.ref : '' }; });
-    this._pb = p.bill;
-    this.state = { tab: 'all', q: focus?String(focus):'', sel: start, phoneDetail: !!focus||!!p.bill && p.size === 'phone', bills: st, sheet: demo === 'refund' ? 'refund' : demo === 'reprint' ? 'reprint' : null,
-      rfAmt: '', rfRef: '', rpReason: '', rpChecked: false, paying: false, toast: null };
-    this.timers = {};
-    this.onKey = this.onKey.bind(this);
-  }
-  componentDidMount() { if (typeof window !== 'undefined') if (typeof window !== 'undefined') window.addEventListener('keydown', this.onKey); }
-  componentWillUnmount() { if (typeof window !== 'undefined') if (typeof window !== 'undefined') window.removeEventListener('keydown', this.onKey); var t = this.timers; Object.keys(t).forEach(function (k) { clearTimeout(t[k]); }); }
-  onKey(e) { if(e.key==='Enter'&&document.activeElement?.id==='bb-q'){var v=this.state.q.trim(),matches=BILLS.filter(b=>(!fwMode()||fwBill(b))&&(String(b.no)===v||b.oi5Snapshot?.oi6Receipt?.code===v));if(matches.length===1){this.setState({sel:matches[0].no,phoneDetail:true,tab:'all'});return;}} if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&this.state.oi6Open){this.setState({oi6Open:false,oi6Ack:false,oi6Reason:''});return;} if (e.key === 'Escape' && this.state.sheet) this.setState({ sheet: null }); }
-  toast(t) { var self = this; this.setState({ toast: t }); if (this.timers.t) clearTimeout(this.timers.t); this.timers.t = setTimeout(function () { self.setState({ toast: null }); }, 2400); }
-  renderVals() {
-    var self = this, p = this.props || {}, s = this.state;
-    if (p.bill && p.bill !== this._pb) { this._pb = p.bill; s.sel = p.bill; s.phoneDetail = true; s.tab = 'all'; s.q = ''; }
-    var L = LAY[p.size] || LAY.wide, phone = p.size === 'phone', role = p.role || 'cashier';
-    var live = function (b) {var r=Object.assign({},b,s.bills[b.no]);if(__G.__orbaQuickMode&&b.oi5Snapshot){var j=oi5State().receipts.find(x=>x.saleId===b.oi5Snapshot.oi5Id);if(j){if(['blocked','unknown','requested','operator_not_printed'].includes(j.state))r.print=['blocked','operator_not_printed'].includes(j.state)?'failed':'unknown';else if(j.state==='operator_printed')r.print='operator_printed';}}return r;};
-    var all = BILLS.filter(b=>!fwMode()||fwBill(b)).map(live);
-    var TABS = [['all', 'All', function () { return true; }], ['cash', 'Cash', function (b) { return (b.pay === 'cash'||b.parts?.some(x=>x.method==='Cash')); }], ['khata', 'Khata', function (b) { return b.pay === 'khata'; }],
-      ['returns', 'Returns', function (b) { return b.returned > 0||!!b.oi5Snapshot&&oi6Returns(b.oi5Snapshot).length>0; }], ['print', 'Print issues', function (b) { return b.print === 'failed' || b.print === 'unknown'; }]];
-    if(__G.__orbaQuickMode)TABS.splice(2,0,['digital','Digital',b=>!!b.parts?.some(x=>!['Cash','Khata'].includes(x.method))]);
-    var tabFn = TABS.filter(function (t) { return t[0] === s.tab; })[0][2];
-    var q = s.q.trim().toLowerCase();
-    var list = all.filter(function (b) { var c = b.cust ? custById(b.cust).name.toLowerCase() : 'walk-in'; return tabFn(b) && (!q || String(b.no).indexOf(q) >= 0 || c.indexOf(q) >= 0 || b.oi5Snapshot?.oi6Receipt?.code===q || b.parts?.some(x=>String(x.ref||'').toLowerCase().includes(q))); });
-    var chipsFor = function (b, full) {
-      var out = b.pay === 'khata' ? billTotal(b) - b.collected : 0, cs = [];
-      cs.push(b.pay === 'khata' ? { bg: '#EEF5FE', fg: '#7A5320', text: out > 0 ? 'Khata · Rs ' + n(out) + ' due' : 'Khata · settled' } : { bg: '#F6F0E7', fg: '#454F70', text: billMethod(b) });
-      if (b.refundOwed > 0) cs.push({ bg: '#EEF5FE', fg: '#7A5320', text: 'Refund owed Rs ' + n(b.refundOwed) });
-      else if (b.returned > 0) cs.push({ bg: '#F6F0E7', fg: '#454F70', text: 'Returned Rs ' + n(b.returned) });
-      if(b.print==='operator_printed')cs.push({bg:'#E8F6EE',fg:'#14532D',text:'Operator confirmed'});
-      if (b.print === 'unknown') cs.push({ bg: '#FFF3C4', fg: '#6B4E00', text: 'Print not confirmed' });
-      if (b.print === 'failed') cs.push({ bg: '#FDF0EF', fg: '#B42318', text: __G.__orbaQuickMode?'Print request blocked':'Test print failed' });
-      if (full && (b.print === 'printed' || b.print === 'copy')) cs.push({ bg: '#E8F6EE', fg: '#14532D', text: b.print === 'copy' ? 'Copy · test OK' : 'Test print OK' });
-      return cs;
-    };
-    var selected=list.find(b=>b.no===s.sel)||list[0];var rows = list.map(function (b) {
-      var c = b.cust ? custById(b.cust) : null, on = b.no === selected?.no && (!phone||s.phoneDetail), it = billItems(b);
-      return { no: b.no, cust: c ? c.name : 'Walk-in', time: b.time, items: it + (it === 1 ? ' item' : ' items'), total: n(billTotal(b)), chips: chipsFor(b, false),
-        sel: on ? 'true' : 'false', bg: on ? '#EEF5FE' : '#ffffff', bar: on ? 'inset 3px 0 0 #2E46A0' : 'none',
-        pick: function () { self.setState({ sel: b.no, phoneDetail: true, oi6Open:false,oi6Ack:false,oi6Line:0,oi6Qty:'1',oi6Reason:'',oi6Disposition:'restock' }); } };
-    });
-    if(!list.length){
-      return {ic:ICONS,W:p.w||1032,H:p.h||736,L:L,scopeLine:__G.__orbaQuickMode?'Training session · Counter 1':role==='owner'?'Today · Main branch · all staff':'Today · Counter 1 · all bills',quoteOn:!__G.__orbaQuickMode,quoteLabel:phone?'Quote':'New quote',q:s.q,onQ:e=>self.setState({q:e.target.value}),tabs:TABS.map(t=>{var on=s.tab===t[0];return {label:t[1],count:all.filter(t[2]).length,sel:on?'true':'false',bg:on?'#fff':'transparent',fg:on?'#162660':'#454F70',sh:'none',pick:()=>self.setState({tab:t[0],phoneDetail:false})};}),rows:[],noRows:false,showList:false,showDetail:false,emptyView:true,emptyTitle:all.length?'No bills match':'No bills yet',emptyMessage:all.length?'Try another tab or clear the search.':'Your customer bills will appear here after your first sale.',emptyAction:all.length?'Clear filters':'Start selling',emptyClick:()=>{if(all.length)self.setState({tab:'all',q:'',phoneDetail:false});else if(__G.__orbaWorkingPages)navigateSection('sell');else if(p.onNavigate)p.onNavigate('sell');},refundOpen:false,reprintOpen:false,toastOn:false};
-    }
-    var cur = live(selected);
-    var cc = cur.cust ? custById(cur.cust) : null, tot = billTotal(cur), itn = billItems(cur);
-    var pay = [];
-    if (cur.pay === 'cash') { pay.push({ label: 'Cash received', n: n(cur.recv), fg: '#162660' }); pay.push({ label: 'Change given', n: n(cur.recv - tot), fg: '#5B6585' }); }
-    else { pay.push({ label: 'On Khata (credit)', n: n(tot), fg: '#162660' }); pay.push({ label: 'Collected so far', n: n(cur.collected), fg: '#5B6585' }); pay.push({ label: 'Still owed', n: n(tot - cur.collected), fg: '#7A5320' }); }
-    if(cur.oi5Snapshot)pay=cur.parts.map(x=>({label:x.method+(x.ref?' · '+x.ref:''),n:n(x.amount),fg:'#162660'}));
-    var d = {
-      taxLabel:cur.oi5Snapshot?'Illustrative tax · '+(cur.oi5Snapshot.taxAdded?'added':'included'):'Sales tax 18% · inside prices',feeLabel:cur.oi5Snapshot?'Illustrative fee':'FBR POS fee',legacy:!cur.oi5Snapshot,training:!!cur.oi5Snapshot,no: cur.no, time: cur.time, staff: cur.oi5Snapshot?.staff || (cur.pay === 'khata' ? 'Hamza' : 'Ali'), total: n(tot), goods: n(billGoods(cur)), preTax: n(cur.tax != null && cur.oi5Snapshot?.taxAdded ? billGoods(cur) : billGoods(cur) - (cur.tax != null ? cur.tax : taxIn(billGoods(cur)))), tax: n(cur.tax != null ? cur.tax : taxIn(billGoods(cur))), fee: billFee(cur), fbrNo: billFbrNo(cur), qr: qrPath(cur.no % 50 + 3, 88), items: itn + (itn === 1 ? ' item' : ' items'), chips: chipsFor(cur, true),
-      hasCust: !!cc, cust: cc ? cc.name : 'Walk-in', ini: cc ? initials(cc.name) : '', phone: cc ? (role === 'owner' ? phoneFmt(cc.phone) : 'Khata customer') : '',
-      lines: billLines(cur).map(function (l) { return { name: l.name, variant: phone ? l.variant + ' · ' + l.qty + ' × ' + n(l.price) : l.variant + ' · ' + l.sku, qty: l.qty, price: n(l.price), total: cur.oi5Snapshot?.oi6Receipt?oi6Money(cur.oi5Snapshot.oi6Receipt.lines[cur.oi5Snapshot.lines.findIndex(x=>x.key===l.key)].net):n(l.price * l.qty) }; }),
-      pay: pay, hasReturn: cur.returned > 0, refundOwed: cur.refundOwed > 0, canPay: cur.refundOwed > 0 && role === 'owner', owedN: n(cur.refundOwed),
-      retBg: cur.refundOwed > 0 ? '#EEF5FE' : '#E8F6EE',
-      retTitle: cur.refundOwed > 0 ? 'Return recorded · Rs ' + n(cur.returned) : 'Refund paid · Rs ' + n(cur.refundPaid || cur.returned),
-      retSub: (cur.refundOwed > 0 ? 'Leather Belt came back. The customer is still owed Rs ' + n(cur.refundOwed) + (role === 'owner' ? '.' : '. The owner pays refunds from the drawer.') : 'Paid from the Counter 1 drawer' + (cur.ref ? ' · ref ' + cur.ref : '') + '.') + ' Credit note ' + fbrNo(cur.no + 7, '1310') + '-CN against FBR invoice ' + billFbrNo(cur) + '.',
-      pr: cur.oi5Snapshot?{text:__G.__orbaQuickMode?(orbaQuickState().attempts[cur.oi5Snapshot.oi5Id]?.status||'Receipt ready · physical output not confirmed'):'Receipt output not dispatched',short:'Paper output unconfirmed',bg:'#FFF3C4',fg:'#6B4E00',d:ICONS.warn}:PR[cur.print] || PR.printed, canReprint: !cur.oi5Snapshot&&(cur.print === 'failed' || cur.print === 'unknown'), isUnknown: cur.print === 'unknown'
-    };
-    var owedMax = cur.refundOwed, amt = toInt(s.rfAmt === '' ? String(owedMax) : s.rfAmt);
-    var rfBad = amt <= 0 || amt > owedMax, refBad = s.rfRef.trim().length < 4;
-    var rpLen = s.rpReason.trim().length, rpBlocked = rpLen < 12 || (d.isUnknown && !s.rpChecked);
-    var scope = __G.__orbaQuickMode?'Current test session · Counter 1':role === 'owner' ? 'Today · Main branch · all staff' : 'Today · Counter 1 · all bills';
-    var tabs = TABS.map(function (t) { var on = s.tab === t[0]; return { label: t[1], count: all.filter(t[2]).length, sel: on ? 'true' : 'false', bg: on ? '#ffffff' : 'transparent', fg: on ? '#162660' : '#454F70', sh: on ? '0 1px 2px rgba(22,30,60,.08)' : 'none', pick: function () { self.setState({ tab: t[0],phoneDetail:false,oi6Open:false,oi6Ack:false }); } }; });
-    var upd = function (no, patch) { var b = Object.assign({}, self.state.bills); b[no] = Object.assign({}, b[no], patch); return b; };
-    var sale=cur.oi5Snapshot,exchanges=sale?v21State().exchanges.filter(x=>x.original===sale.billNo||x.replacement===sale.billNo):[],rs=sale?oi6Returns(sale):[],block=sale?oi6ReturnBlock(sale):'',idx=s.oi6Line||0,qty=Number(s.oi6Qty??'1'),quote=null,err='';if(sale&&!block)try{quote=oi6ReturnQuote(sale,idx,qty);}catch(e){err=e.message;}var canReturn=!!sale&&!block&&role==='owner'&&sale.lines.some((l,i)=>oi6Entitlement(sale,i)>0),reason=s.oi6Reason||'',disposition=s.oi6Disposition||'restock',copyReason=s.oi6CopyReason||'';
-    return {
-      ixSummary:!!sale,ixOriginal:'Rs '+oi6Money(sale?Math.round(sale.total*100):0),ixRefunded:'Rs '+oi6Money(rs.reduce((a,x)=>a+x.amount,0)),ixNet:'Rs '+oi6Money((sale?Math.round(sale.total*100):0)-rs.reduce((a,x)=>a+x.amount,0)),ixExchanges:exchanges.map(x=>({text:x.id+' · '+(x.original===sale.billNo?'Replacement bill '+x.replacement:'Original bill '+x.original),detail:x.difference===0?'Even exchange':(x.difference>0?'Cash collected ':'Cash refunded ')+'Rs '+oi6Money(Math.abs(x.difference)),open:()=>self.setState({sel:x.original===sale.billNo?x.replacement:x.original,tab:'all',q:'',phoneDetail:true,oi6Open:false,oi6Ack:false})})),v21ExchangeAllowed:!!sale&&canReturn&&sale.parts.length===1&&sale.parts[0].method==='Cash'&&SET.shift.c1==='open'&&!oi5State().pending,v21ExchangeOpen:()=>v21UI(role,'bill',()=>self.setState({oi6Open:false,oi6Ack:false}),sale),
-      quickBillPrintState:sale?(orbaQuickState().attempts[sale.oi5Id]?.status||'Receipt ready · '+SET.pr.paper+' mm'):'',quickCanReconcile:!!(sale&&!__G.__orbaOI4Token&&__G.__orbaQuickMode&&orbaAttemptLatest(sale)?.status==='unknown'&&(!orbaQuickState().active||orbaQuickState().active.closed)),quickPaperYes:()=>{if(confirm('Confirm you inspected this bill on paper?')){try{orbaConfirmPaper(sale,'printed');self.toast('Paper confirmation recorded by operator');}catch(e){self.toast(e.message);}}},quickPaperNo:()=>{if(confirm('Confirm you checked the printer and no copy printed?')){try{orbaConfirmPaper(sale,'not_printed');self.toast('No paper output recorded · manual reprint only');}catch(e){self.toast(e.message);}}},quickDownloadCopy:()=>{try{self.toast(orbaBillOutput(sale,'download',true,copyReason.trim()||'Customer requested copy',Number(SET.pr.paper)));}catch(e){self.toast(e.message);}},oi7StatusText:sale?oi7Status(sale):'',oi6CodeText:sale?.oi6Receipt?.code||'Unavailable',oi6Version:sale?.oi6Receipt?.version||'—',oi6Exports:sale?oi6State().exports.filter(x=>x.sale===sale.oi5Id).length:0,oi6CopyReason:copyReason,oi6OnCopyReason:e=>self.setState({oi6CopyReason:e.target.value.slice(0,120)}),oi6ExportBlocked:!sale?.oi6Receipt||(!__G.__orbaQuickMode&&!copyReason.trim()),oi6PrintCopy:()=>{try{self.toast(orbaBillOutput(sale,'print',true,copyReason.trim()||'Customer requested copy',__G.__orbaQuickMode?Number(SET.pr.paper):sale.oi6Receipt.media));}catch(e){self.toast(e.message);}},oi6Media:[58,80,'A4'].map(m=>({label:m==='A4'?'A4 copy file':m+' mm copy file',run:()=>{try{self.toast(orbaBillOutput(sale,'download',true,copyReason.trim()||'Customer requested copy',m));}catch(e){self.toast(e.message);}}})),oi6Status:block||(role!=='owner'?'Owner role required for training returns':canReturn?'Returnable quantities use original net prices. Cash exchanges are available only for eligible non-fiscal bills.':'No remaining original units'),oi6History:rs.map(x=>({text:x.id+' · '+sale.lines[x.line].name+' × '+x.qty+' · Rs '+oi6Money(x.amount)+' · '+x.disposition+' · '+x.reason})),oi6CanReturn:canReturn,oi6ReturnOpen:canReturn&&!!s.oi6Open,oi6OpenReturn:()=>{let first=sale?.lines.findIndex((l,i)=>oi6Entitlement(sale,i)>0);self.setState({oi6Open:!s.oi6Open,oi6Ack:false,oi6Line:Math.max(0,first??0),oi6Qty:"1",oi6Reason:"",oi6Disposition:"restock"})},cancelReturn:()=>self.setState({oi6Open:false,oi6Ack:false,oi6Reason:""}),returnRemaining:sale?oi6Entitlement(sale,idx):0,returnImpact:disposition==="restock"?"Sellable stock increases after confirmation.":"Returned stock enters quarantine, not sellable stock.",returnHint:!quote?(err||"Select an eligible return quantity."):reason.trim().length<5?"Enter a return reason (at least 5 characters).":!s.oi6Ack?"Acknowledge this is a simulated refund.":"Ready to record return; no real money moves.",oi6ReturnLines:sale?sale.lines.map((l,i)=>({text:l.name+' · '+l.variant+' · '+oi6Entitlement(sale,i)+' remaining',disabled:oi6Entitlement(sale,i)===0,pressed:String(i===idx),bg:i===idx?'#D0E6FD':'white',pick:()=>self.setState({oi6Line:i,oi6Qty:'1',oi6Ack:false})})):[],oi6Qty:s.oi6Qty??'1',oi6OnQty:e=>self.setState({oi6Qty:e.target.value.slice(0,4),oi6Ack:false}),oi6DispositionChoices:['restock','quarantine'].map(x=>({label:x==='restock'?'Sellable · restock':'Damaged · quarantine',pressed:String(x===disposition),bg:x===disposition?'#D0E6FD':'white',pick:()=>self.setState({oi6Disposition:x,oi6Ack:false})})),oi6Reason:reason,oi6OnReason:e=>self.setState({oi6Reason:e.target.value.slice(0,120),oi6Ack:false}),oi6QuoteText:quote?'Refund preview · Rs '+oi6Money(quote.amount):err,oi6RefundParts:quote?quote.parts.map(x=>({text:x.method+' · Rs '+oi6Money(x.amount)})):[],oi6Checked:s.oi6Ack?'true':'false',oi6AckText:(s.oi6Ack?'✓ ':'')+'Acknowledge simulated refund; no money moves',oi6Toggle:()=>self.setState({oi6Ack:!s.oi6Ack}),oi6Blocked:!canReturn||!quote||reason.trim().length<5||!s.oi6Ack,oi6PostReturn:()=>{try{if(!quote)throw Error('Review return');oi6Return(sale,idx,qty,disposition,reason,s.oi6Ack,role,JSON.stringify(quote));self.setState({oi6Open:false,oi6Ack:false,oi6Reason:''});self.toast('Training return recorded · no external refund');}catch(e){self.toast(e.message);}},
-      ic: ICONS, yes: true, canExchange: p.kit === 'shoes' && !cur.oi5Snapshot, qtyCol: !phone, footNote:cur.oi5Snapshot?'Original training bill · adjustments kept separately.': phone ? 'FBR invoice · 18% tax inside prices.' : 'FBR invoice · sales tax 18% is inside the prices · kept for 6 years.', W: p.w || 1032, H: p.h || 736, L: L, isPhone: phone, scopeLine: scope, quoteOn:!__G.__orbaQuickMode,quoteLabel: phone ? 'Quote' : 'New quote',
-      tabs: tabs, q: s.q, onQ: function (e) { self.setState({ q: e.target.value,phoneDetail:false,oi6Open:false,oi6Ack:false }); },
-      hasMatches:true, emptyView:false, rows: rows, noRows: rows.length === 0, showList: !phone || !s.phoneDetail, showDetail: (!fwMode()||all.length>0)&&(!phone || s.phoneDetail), back: function () { self.setState({ phoneDetail: false }); },
-      d: d, legacyOwner:role==='owner'&&!cur.oi5Snapshot,isOwner: role === 'owner', isCashier: role !== 'owner',
-      openRefund: function () { self.setState({ sheet: 'refund', rfAmt: '', rfRef: 'RF-' + cur.no }); },
-      openReprint: function () { self.setState({ sheet: 'reprint', rpReason: '', rpChecked: false }); },
-      closeSheet: function () { self.setState({ sheet: null }); },
-      refundOpen: s.sheet === 'refund', reprintOpen: s.sheet === 'reprint',
-      rfAmt: s.rfAmt === '' ? n(owedMax) : s.rfAmt, onRfAmt: function (e) { var v = digits(e.target.value, 7); self.setState({ rfAmt: v ? n(parseInt(v, 10)) : '0' }); },
-      rfHint: amt > owedMax ? 'More than the Rs ' + n(owedMax) + ' owed' : 'Owed on this bill: Rs ' + n(owedMax), rfHintFg: amt > owedMax ? '#B42318' : '#5B6585',
-      rfRef: s.rfRef, onRfRef: function (e) { self.setState({ rfRef: e.target.value.slice(0, 40) }); },
-      rfBlocked: rfBad || refBad || s.paying, paying: s.paying, rfBtn: s.paying ? 'Recording…' : 'Pay Rs ' + n(amt > 0 ? amt : 0) + ' from drawer',
-      payRefund: function () {
-        if (rfBad || refBad) return;
-        self.setState({ paying: true });
-        self.timers.p = setTimeout(function () {
-          var left = owedMax - amt;
-          self.setState({ paying: false, sheet: null, bills: upd(cur.no, { refundOwed: left, refundPaid: (self.state.bills[cur.no].refundPaid || 0) + amt, ref: self.state.rfRef.trim() }) });
-          if (p.onRefundPaid) p.onRefundPaid(cur.no, amt, self.state.rfRef.trim());
-          self.toast('Refund paid · Rs ' + n(amt) + ' left the drawer');
-        }, 700);
-      },
-      rpReason: s.rpReason, onRpReason: function (e) { self.setState({ rpReason: e.target.value.slice(0, 240) }); },
-      rpHint: rpLen < 12 ? (12 - rpLen) + ' more characters needed' : ((d.isUnknown) && !s.rpChecked ? 'Tick the printer check above to continue' : 'Saved with the reprint'), rpHintFg: rpLen < 12 ? '#5B6585' : (((d.isUnknown) && !s.rpChecked) ? '#6B4E00' : '#14532D'),
-      rpCheckedStr: s.rpChecked ? 'true' : 'false', toggleChecked: function () { self.setState({ rpChecked: !self.state.rpChecked }); },
-      rpBox: s.rpChecked ? { border: '2px solid #2E46A0', bg: '#EEF5FE', tick: '#162660', tickBg: '#162660', d: ICONS.check } : { border: '1px solid #D9CFC0', bg: '#ffffff', tick: '#8A8276', tickBg: '#ffffff', d: '' },
-      rpBlocked: rpBlocked,
-      doReprint: function () {
-        if (rpBlocked) return;
-        var no = cur.no;
-        self.setState({ sheet: null, bills: upd(no, { print: 'queued' }) });
-        self.timers.r = setTimeout(function () { self.setState({ bills: upd(no, { print: 'copy' }) }); if (p.onPrint) p.onPrint(no, 'copy'); self.toast('Bill ' + no + ' reprinted · marked “Copy”'); }, 1100);
-      },
-      pdfA4: function () { self.toast('Historical sample has no saved receipt file'); },
-      pdf80: function () { self.toast('Historical sample has no saved receipt file'); }, sendWa: function () { var c0 = cur.cust ? custById(cur.cust) : null; self.toast('WhatsApp dispatch is not connected in this design prototype'); },
-      toastOn: !!s.toast, toastText: s.toast || ''
-    };
-  }
+export interface BillBookProps {
+  bill?: number | string | null;
+  size?: 'wide' | 'medium' | 'phone';
+  onNavigate?: (page: string, opts?: Record<string, any>) => void;
+  [key: string]: any;
 }
 
-export default class BillBook extends BillBookBase {
-  static defaultProps = DEFAULT_PROPS;
+const PAYMENT_METHOD_OPTIONS = [
+  { code: 'cash', label: 'Cash' },
+  { code: 'jazzcash', label: 'JazzCash' },
+  { code: 'easypaisa', label: 'EasyPaisa' },
+  { code: 'raast', label: 'Raast' },
+  { code: 'card', label: 'Card' },
+  { code: 'bank', label: 'Bank Transfer' },
+] as const;
 
-  constructor(props: any) {
-    super(props);
-    if (!this.state) this.state = {};
-  }
+function fmtRs(val: number): string {
+  return `Rs ${Number(val || 0).toLocaleString('en-PK', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
 
-  render() {
-    const v: any = this.renderVals ? this.renderVals() : {};
-    return (
-      <>
-        <div style={dcStyle(((this.props?.preview ? ("width:" + dcStr(v?.W) + "px;height:" + dcStr(v?.H) + "px;") : "width:100%;height:100%;") + "position:relative;overflow:hidden;background:#F1E4D1;color:#162660;font-family:Outfit,'Segoe UI',Roboto,system-ui,sans-serif;font-size:15px"))}><div style={dcStyle(("position:absolute;inset:0;display:flex;flex-direction:column;padding:" + dcStr(v?.L?.padY) + "px " + dcStr(v?.L?.padX) + "px " + dcStr(v?.L?.padB) + "px;gap:12px"))}><div style={dcStyle("display:flex;align-items:flex-end;gap:12px;flex:none")}><div style={dcStyle("flex:1;min-width:0;display:flex;flex-direction:column;gap:4px")}><span style={dcStyle("font-size:13px;font-weight:600;color:#5B6585")}>{dcStr(v?.scopeLine)}</span><h1 style={dcStyle(("margin:0;font-family:Outfit,sans-serif;font-size:" + dcStr(v?.L?.h1) + "px;font-weight:700;line-height:1.2"))}>{"Bill Book"}</h1></div>{Boolean(v?.quoteOn) ? (<><a className="bs" href={dcHref("Quote.dc.html")} style={dcStyle("height:48px;padding:0 16px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;color:#162660;text-decoration:none;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;flex:none")} onClick={dcLinkClick("Quote.dc.html", undefined)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.quote) == null || (v?.ic?.quote) === false ? undefined : (v?.ic?.quote) === true ? '' : String(v?.ic?.quote)}></path></svg>{dcStr(v?.quoteLabel)}</a></>) : null}</div><div style={dcStyle("display:flex;align-items:center;gap:10px;flex:none;flex-wrap:wrap")}><div role="tablist" aria-label="Show bills" style={dcStyle("display:flex;gap:2px;padding:3px;border-radius:12px;background:#ECE4D8;overflow-x:auto;max-width:100%")}>{(v?.tabs || []).map((t: any, $index: number) => (<React.Fragment key={$index}><button role="tab" aria-selected={(t?.sel) == null || (t?.sel) === false ? undefined : (t?.sel) === true ? '' : String(t?.sel)} onClick={(typeof (t?.pick) === 'function' ? (t?.pick) : undefined) as any} style={dcStyle(("height:38px;padding:0 12px;border:0;border-radius:9px;background:" + dcStr(t?.bg) + ";color:" + dcStr(t?.fg) + ";font-size:15px;font-weight:600;box-shadow:" + dcStr(t?.sh) + ";white-space:nowrap;display:flex;align-items:center;gap:6px"))}>{dcStr(t?.label)}<span className="num" style={dcStyle("font-size:13px;color:#5B6585;font-weight:600")}>{dcStr(t?.count)}</span></button></React.Fragment>))}</div><div className="field" style={dcStyle(("flex:1;min-width:" + dcStr(v?.L?.searchMin) + "px;height:44px;display:flex;align-items:center;gap:8px;background:#ffffff;border:1px solid #D9CFC0;border-radius:12px;padding:0 12px"))}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6585" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.search) == null || (v?.ic?.search) === false ? undefined : (v?.ic?.search) === true ? '' : String(v?.ic?.search)}></path></svg><label htmlFor="bb-q" className="sr">{"Search bills"}</label><input id="bb-q" type="search" inputMode="search" autoComplete="off" value={dcStr(v?.q)} onChange={(typeof (v?.onQ) === 'function' ? (v?.onQ) : undefined) as any} placeholder="Search bill no., barcode or reference" style={dcStyle("flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:16px")} /></div></div>{Boolean(v?.emptyView) ? (<><section style={dcStyle("flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;background:#fff;border:1px solid #E9E1D5;border-radius:18px;padding:24px")}><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#162660" strokeWidth="1.5"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3zm3 5h8m-8 4h8m-8 4h5"></path></svg><h2 style={dcStyle("margin:0;font-size:22px")}>{dcStr(v?.emptyTitle)}</h2><span style={dcStyle("font-size:14px;color:#5B6585")}>{dcStr(v?.emptyMessage)}</span><button className="bk" onClick={(typeof (v?.emptyClick) === 'function' ? (v?.emptyClick) : undefined) as any} style={dcStyle("border:0;border-radius:12px;background:#162660;color:white;padding:12px 20px;min-height:48px;font-weight:700")}>{dcStr(v?.emptyAction)}</button></section></>) : null}{Boolean(v?.hasMatches) ? (<><div style={dcStyle("flex:1;min-height:0;display:flex;gap:14px")}>{Boolean(v?.showList) ? (<><div role="listbox" aria-label="Bills" style={dcStyle(("width:" + dcStr(v?.L?.listW) + ";flex:none;min-height:0;overflow:auto;background:#ffffff;border:1px solid #E9E1D5;border-radius:18px"))}>{(v?.rows || []).map((r: any, $index: number) => (<React.Fragment key={$index}><button role="option" aria-selected={(r?.sel) == null || (r?.sel) === false ? undefined : (r?.sel) === true ? '' : String(r?.sel)} onClick={(typeof (r?.pick) === 'function' ? (r?.pick) : undefined) as any} className="row" style={dcStyle(("width:100%;display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:0;border-bottom:1px solid #F6F0E7;background:" + dcStr(r?.bg) + ";box-shadow:" + dcStr(r?.bar) + ";text-align:left"))}><span style={dcStyle("width:100%;display:flex;align-items:center;gap:10px")}><span className="mono" style={dcStyle("font-size:14px;color:#454F70")}>{dcStr(r?.no)}</span><span style={dcStyle("flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{dcStr(r?.cust)}</span><span className="num" style={dcStyle("font-size:15px;font-weight:700")}><span className="rs">{"Rs"}</span>{dcStr(r?.total)}</span></span><span style={dcStyle("width:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap")}><span className="num" style={dcStyle("font-size:13px;color:#5B6585;margin-right:4px")}>{(dcStr(r?.time) + " · " + dcStr(r?.items))}</span>{(r?.chips || []).map((c: any, $index: number) => (<React.Fragment key={$index}><span className="num" style={dcStyle(("height:22px;padding:0 8px;border-radius:999px;background:" + dcStr(c?.bg) + ";color:" + dcStr(c?.fg) + ";font-size:12px;font-weight:600;display:inline-flex;align-items:center;white-space:nowrap"))}>{dcStr(c?.text)}</span></React.Fragment>))}</span></button></React.Fragment>))}{Boolean(v?.noRows) ? (<><div style={dcStyle("padding:28px 16px;display:flex;flex-direction:column;gap:4px")}><span style={dcStyle("font-size:15px;font-weight:600")}>{"No bills match"}</span><span style={dcStyle("font-size:13px;color:#5B6585")}>{"Try another tab or clear the search."}</span></div></>) : null}</div></>) : null}{Boolean(v?.showDetail) ? (<><section aria-labelledby="bd-t" style={dcStyle("flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:#ffffff;border:1px solid #E9E1D5;border-radius:18px;overflow:hidden")}><div style={dcStyle("flex:none;display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #F6F0E7")}>{Boolean(v?.isPhone) ? (<><button onClick={(typeof (v?.back) === 'function' ? (v?.back) : undefined) as any} aria-label="Back to bills" style={dcStyle("width:44px;height:44px;margin-left:-8px;flex:none;border:0;border-radius:999px;background:#F6F0E7;display:flex;align-items:center;justify-content:center")}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.left) == null || (v?.ic?.left) === false ? undefined : (v?.ic?.left) === true ? '' : String(v?.ic?.left)}></path></svg></button></>) : null}<span style={dcStyle("flex:1;min-width:0;display:flex;flex-direction:column;gap:2px")}><h2 id="bd-t" className="num" style={dcStyle("margin:0;font-family:Outfit,sans-serif;font-size:20px;font-weight:700")}>{("Bill " + dcStr(v?.d?.no))}</h2><span className="num" style={dcStyle("font-size:13px;color:#5B6585;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{(dcStr(v?.d?.time) + " · " + dcStr(v?.d?.staff) + " · Counter 1")}</span></span><span className="num" style={dcStyle("font-family:Outfit,sans-serif;font-size:26px;font-weight:700;letter-spacing:-.02em")}><span className="rs">{"Rs"}</span>{dcStr(v?.d?.total)}</span></div>{Boolean(v?.d?.training) ? (<><div style={dcStyle("padding:10px 14px;border-bottom:1px solid #E9E1D5;background:#F8F2E9;display:flex;gap:8px;flex-wrap:wrap;align-items:center")}><button className="bs" disabled={Boolean(v?.oi6ExportBlocked)} onClick={(typeof (v?.oi6PrintCopy) === 'function' ? (v?.oi6PrintCopy) : undefined) as any} style={dcStyle("min-height:44px;border:0;border-radius:10px;padding:8px 12px;background:#162660;color:white;font-weight:700")}>{"Print bill copy"}</button><button onClick={(typeof (v?.quickDownloadCopy) === 'function' ? (v?.quickDownloadCopy) : undefined) as any} disabled={Boolean(v?.oi6ExportBlocked)} style={dcStyle("min-height:44px;border:1px solid #D9CFC0;border-radius:10px;background:white;color:#162660;padding:8px 12px;font-weight:700")}>{"Download current size"}</button><span style={dcStyle("font-size:12px;color:#5B6585;flex:1 1 100px")}>{dcStr(v?.quickBillPrintState)}</span></div></>) : null}<div style={dcStyle("flex:1;min-height:0;overflow:auto;padding:14px 18px;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;gap:14px")}><div style={dcStyle("display:flex;gap:6px;flex-wrap:wrap")}>{(v?.d?.chips || []).map((c: any, $index: number) => (<React.Fragment key={$index}><span className="num" style={dcStyle(("height:26px;padding:0 9px;border-radius:999px;background:" + dcStr(c?.bg) + ";color:" + dcStr(c?.fg) + ";font-size:13px;font-weight:600;display:inline-flex;align-items:center"))}>{dcStr(c?.text)}</span></React.Fragment>))}</div>{Boolean(v?.quickCanReconcile) ? (<><div style={dcStyle("border:1px solid #D9CFC0;background:#F8F2E9;border-radius:12px;padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center")}><span style={dcStyle("font-size:13px;color:#162660;flex:1 1 180px")}><b>{"Inspect paper output"}</b><br />{"Check the actual printer before recording the result."}</span><button onClick={(typeof (v?.quickPaperYes) === 'function' ? (v?.quickPaperYes) : undefined) as any} style={dcStyle("min-height:44px;border:1px solid #D9CFC0;border-radius:9px;background:white;color:#162660;padding:8px;font-weight:600")}>{"Confirm paper printed"}</button><button onClick={(typeof (v?.quickPaperNo) === 'function' ? (v?.quickPaperNo) : undefined) as any} style={dcStyle("min-height:44px;border:1px solid #D9CFC0;border-radius:9px;background:white;color:#162660;padding:8px;font-weight:600")}>{"Mark not printed"}</button></div></>) : null}{Boolean(v?.d?.hasCust) ? (<><div style={dcStyle("display:flex;align-items:center;gap:10px")}><span style={dcStyle("width:36px;height:36px;flex:none;border-radius:999px;background:#EAF2FD;color:#24398A;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700")}>{dcStr(v?.d?.ini)}</span><span style={dcStyle("display:flex;flex-direction:column;gap:1px")}><span style={dcStyle("font-size:15px;font-weight:600")}>{dcStr(v?.d?.cust)}</span><span className="num" style={dcStyle("font-size:13px;color:#5B6585")}>{dcStr(v?.d?.phone)}</span></span></div></>) : null}<div style={dcStyle("border:1px solid #F6F0E7;border-radius:14px;overflow:hidden")}>{(v?.d?.lines || []).map((l: any, $index: number) => (<React.Fragment key={$index}><div style={dcStyle("display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px;border-bottom:1px solid #F1E4D1")}><span style={dcStyle("flex:1;min-width:0;display:flex;flex-direction:column;gap:1px")}><span style={dcStyle("font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{dcStr(l?.name)}</span><span className="num" style={dcStyle("font-size:13px;color:#5B6585;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{dcStr(l?.variant)}</span></span>{Boolean(v?.qtyCol) ? (<><span className="num" style={dcStyle("font-size:13px;color:#5B6585;white-space:nowrap")}>{(dcStr(l?.qty) + " × " + dcStr(l?.price))}</span></>) : null}<span className="num" style={dcStyle("width:80px;text-align:right;font-size:15px;font-weight:600")}><span className="rs">{"Rs"}</span>{dcStr(l?.total)}</span></div></React.Fragment>))}<div className="num" style={dcStyle("display:flex;flex-direction:column;gap:4px;padding:10px 12px;background:#F8F2E9;font-size:13px;color:#454F70")}><span style={dcStyle("display:flex;justify-content:space-between;gap:8px")}><span>{("Items · " + dcStr(v?.d?.items))}</span><span><span className="rs">{"Rs"}</span>{dcStr(v?.d?.goods)}</span></span><span style={dcStyle("display:flex;justify-content:space-between;gap:8px")}><span>{"Value before sales tax"}</span><span><span className="rs">{"Rs"}</span>{dcStr(v?.d?.preTax)}</span></span><span style={dcStyle("display:flex;justify-content:space-between;gap:8px")}><span>{dcStr(v?.d?.taxLabel)}</span><span><span className="rs">{"Rs"}</span>{dcStr(v?.d?.tax)}</span></span><span style={dcStyle("display:flex;justify-content:space-between;gap:8px")}><span>{dcStr(v?.d?.feeLabel)}</span><span><span className="rs">{"Rs"}</span>{dcStr(v?.d?.fee)}</span></span><span style={dcStyle("display:flex;justify-content:space-between;gap:8px;margin-top:2px;font-size:15px;font-weight:700;color:#162660")}><span>{"Bill total"}</span><span><span className="rs">{"Rs"}</span>{dcStr(v?.d?.total)}</span></span></div></div>{Boolean(v?.d?.legacy) ? (<><div style={dcStyle("display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #E9E1D5;border-radius:14px")}><svg role="img" aria-label="FBR invoice QR code" width="64" height="64" viewBox="0 0 88 88" style={dcStyle("flex:none")}><rect width="88" height="88" fill="#ffffff"></rect><path d={(v?.d?.qr) == null || (v?.d?.qr) === false ? undefined : (v?.d?.qr) === true ? '' : String(v?.d?.qr)} fill="#162660"></path></svg><span style={dcStyle("flex:1;min-width:0;display:flex;flex-direction:column;gap:2px")}><span style={dcStyle("font-size:13px;font-weight:600;color:#5B6585")}>{"Legacy fiscal design fixture · unverified"}</span><span className="mono num" style={dcStyle("font-size:15px;overflow-wrap:anywhere")}>{dcStr(v?.d?.fbrNo)}</span><span style={dcStyle("font-size:13px;color:#5B6585")}>{"Sample counter identifier · not a verified fiscal invoice"}</span></span></div></>) : null}{Boolean(v?.d?.training) ? (<><div style={dcStyle("padding:12px;border:1px solid #E9E1D5;border-radius:14px;color:#6B4E00;background:#FFF3C4")}>{"Training sale · not a tax invoice. Paper output tracked separately."}<div style={dcStyle("font-size:13px;margin-top:4px")}>{dcStr(v?.oi7StatusText)}</div><div style={dcStyle("font-size:12px;margin-top:4px")}>{"No live fiscal submission."}</div></div></>) : null}<div style={dcStyle("display:flex;flex-direction:column;gap:6px")}><h3 style={dcStyle("margin:0;font-size:13px;font-weight:600;color:#454F70")}>{"Payment"}</h3>{(v?.d?.pay || []).map((x: any, $index: number) => (<React.Fragment key={$index}><div style={dcStyle("display:flex;align-items:center;gap:10px;min-height:32px")}><span style={dcStyle(("flex:1;font-size:15px;color:" + dcStr(x?.fg)))}>{dcStr(x?.label)}</span><span className="num" style={dcStyle(("font-size:15px;font-weight:600;color:" + dcStr(x?.fg)))}><span className="rs">{"Rs"}</span>{dcStr(x?.n)}</span></div></React.Fragment>))}</div>{Boolean(v?.d?.hasReturn) ? (<><div style={dcStyle(("border-radius:14px;background:" + dcStr(v?.d?.retBg) + ";padding:12px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"))}><span style={dcStyle("flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px")}><span style={dcStyle("font-size:15px;font-weight:600")}>{dcStr(v?.d?.retTitle)}</span><span style={dcStyle("font-size:13px;color:#454F70")}>{dcStr(v?.d?.retSub)}</span></span>{Boolean(v?.d?.canPay) ? (<><button className="bp" onClick={(typeof (v?.openRefund) === 'function' ? (v?.openRefund) : undefined) as any} style={dcStyle("height:48px;padding:0 16px;border:0;border-radius:12px;background:#162660;color:#FFFFFF;font-size:15px;font-weight:700;box-shadow:inset 0 -1px 0 #2E46A0")}>{("Pay refund · Rs " + dcStr(v?.d?.owedN))}</button></>) : null}</div></>) : null}{Boolean(v?.d?.training) ? (<><section style={dcStyle("display:flex;flex-direction:column;gap:10px;border:1px solid #E9E1D5;border-radius:14px;padding:14px")}><h3 style={dcStyle("margin:0;font-size:16px")}>{"Receipt archive"}</h3><span style={dcStyle("font-size:13px;color:#5B6585")}>{("Lookup " + dcStr(v?.oi6CodeText) + " · Design v" + dcStr(v?.oi6Version) + " · " + dcStr(v?.oi6Exports) + " file requests")}</span><label htmlFor="oi6-copy-reason">{"Copy reason (optional in quick checkout)"}</label><input id="oi6-copy-reason" value={dcStr(v?.oi6CopyReason)} onChange={(typeof (v?.oi6OnCopyReason) === 'function' ? (v?.oi6OnCopyReason) : undefined) as any} placeholder="e.g. customer requested copy" style={dcStyle("min-height:44px;border:1px solid #D9CFC0;border-radius:10px;padding:10px;font:inherit")} /><div style={dcStyle("display:flex;gap:8px;flex-wrap:wrap")}>{(v?.oi6Media || []).map((x: any, $index: number) => (<React.Fragment key={$index}><button className="bs" disabled={Boolean(v?.oi6ExportBlocked)} onClick={(typeof (x?.run) === 'function' ? (x?.run) : undefined) as any} style={dcStyle("min-height:44px;border:1px solid #D9CFC0;border-radius:10px;padding:8px 12px;background:white;color:#162660;font-weight:600")}>{dcStr(x?.label)}</button></React.Fragment>))}</div><span style={dcStyle("font-size:12px;color:#5B6585")}>{"Receipt-only HTML; open to print or save PDF. No physical output confirmed."}</span></section><section style={dcStyle("display:flex;flex-direction:column;gap:10px;border:1px solid #E9E1D5;border-radius:14px;padding:14px")}><h3 style={dcStyle("margin:0;font-size:18px")}>{"Linked returns & exchanges"}</h3>{Boolean(v?.ixSummary) ? (<><div className="ix-review"><div><span>{"Original bill total"}</span><strong>{dcStr(v?.ixOriginal)}</strong></div><div><span>{"Recorded returns"}</span><strong>{dcStr(v?.ixRefunded)}</strong></div><div className="ix-net"><span>{"Original bill less returns"}</span><strong>{dcStr(v?.ixNet)}</strong></div></div></>) : null}{(v?.ixExchanges || []).map((x: any, $index: number) => (<React.Fragment key={$index}><button className="ix-link" onClick={(typeof (x?.open) === 'function' ? (x?.open) : undefined) as any}><strong>{dcStr(x?.text)}</strong><span>{(dcStr(x?.detail) + " · View linked bill →")}</span></button></React.Fragment>))}{Boolean(v?.v21ExchangeAllowed) ? (<><button className="bs" onClick={(typeof (v?.v21ExchangeOpen) === 'function' ? (v?.v21ExchangeOpen) : undefined) as any} style={dcStyle("min-height:44px;padding:8px 14px;border:1px solid #D9CFC0;border-radius:12px;background:#fff;color:#162660;font-size:14px;font-weight:700")}>{"Review cash exchange"}</button></>) : null}<span style={dcStyle("font-size:13px;color:#5B6585")}>{dcStr(v?.oi6Status)}</span>{(v?.oi6History || []).map((x: any, $index: number) => (<React.Fragment key={$index}><div style={dcStyle("padding:10px;background:#F8F2E9;border-radius:8px;font-size:13px")}>{dcStr(x?.text)}</div></React.Fragment>))}{Boolean(v?.oi6CanReturn) ? (<><button className="bs" onClick={(typeof (v?.oi6OpenReturn) === 'function' ? (v?.oi6OpenReturn) : undefined) as any} style={dcStyle("min-height:44px;border:1px solid #D9CFC0;border-radius:10px;background:white;color:#162660;font-weight:700")}>{"Review linked return"}</button></>) : null}{Boolean(v?.oi6ReturnOpen) ? (<><div className="orba-return-form" style={dcStyle("display:flex;flex-direction:column;gap:8px")}><div className="orba-service-steps"><span>{"1 · Select item"}</span><span>{"2 · Condition"}</span><span>{"3 · Review refund"}</span></div><label>{"Item from original bill"}</label>{(v?.oi6ReturnLines || []).map((x: any, $index: number) => (<React.Fragment key={$index}><button className="bs" aria-pressed={(x?.pressed) == null || (x?.pressed) === false ? undefined : (x?.pressed) === true ? '' : String(x?.pressed)} onClick={(typeof (x?.pick) === 'function' ? (x?.pick) : undefined) as any} disabled={Boolean(x?.disabled)} style={dcStyle(("text-align:left;padding:10px;border:1px solid #D9CFC0;border-radius:10px;background:" + dcStr(x?.bg) + ";color:#162660"))}>{dcStr(x?.text)}</button></React.Fragment>))}<label htmlFor="oi6-qty">{("Return quantity · " + dcStr(v?.returnRemaining) + " remaining")}</label><input id="oi6-qty" inputMode="numeric" value={dcStr(v?.oi6Qty)} onChange={(typeof (v?.oi6OnQty) === 'function' ? (v?.oi6OnQty) : undefined) as any} style={dcStyle("min-height:44px;padding:10px;border:1px solid #D9CFC0;border-radius:10px")} /><label>{"Merchandise condition"}</label><div role="group" aria-label="Merchandise condition" style={dcStyle("display:flex;gap:8px;flex-wrap:wrap")}>{(v?.oi6DispositionChoices || []).map((x: any, $index: number) => (<React.Fragment key={$index}><button className="bs" aria-pressed={(x?.pressed) == null || (x?.pressed) === false ? undefined : (x?.pressed) === true ? '' : String(x?.pressed)} onClick={(typeof (x?.pick) === 'function' ? (x?.pick) : undefined) as any} style={dcStyle(("padding:10px;border:1px solid #D9CFC0;border-radius:10px;background:" + dcStr(x?.bg) + ";color:#162660"))}>{dcStr(x?.label)}</button></React.Fragment>))}</div><label htmlFor="oi6-reason">{"Return reason"}</label><input id="oi6-reason" value={dcStr(v?.oi6Reason)} onChange={(typeof (v?.oi6OnReason) === 'function' ? (v?.oi6OnReason) : undefined) as any} style={dcStyle("min-height:44px;padding:10px;border:1px solid #D9CFC0;border-radius:10px")} /><div className="orba-refund-summary" role="status"><small>{"Original paid-price allocation"}</small><strong>{dcStr(v?.oi6QuoteText)}</strong>{(v?.oi6RefundParts || []).map((x: any, $index: number) => (<React.Fragment key={$index}><span style={dcStyle("font-size:13px")}>{dcStr(x?.text)}</span></React.Fragment>))}<span style={dcStyle("font-size:12px")}>{dcStr(v?.returnImpact)}</span></div><button role="checkbox" aria-checked={(v?.oi6Checked) == null || (v?.oi6Checked) === false ? undefined : (v?.oi6Checked) === true ? '' : String(v?.oi6Checked)} onClick={(typeof (v?.oi6Toggle) === 'function' ? (v?.oi6Toggle) : undefined) as any} style={dcStyle("min-height:44px;border:1px solid #D9CFC0;border-radius:10px;background:#F8F2E9;text-align:left;padding:10px;color:#162660")}>{dcStr(v?.oi6AckText)}</button><span className="orba-service-guidance" role="status">{dcStr(v?.returnHint)}</span><button className="bs" onClick={(typeof (v?.cancelReturn) === 'function' ? (v?.cancelReturn) : undefined) as any} style={dcStyle("min-height:44px;border:1px solid #D9CFC0;border-radius:10px;background:white;color:#162660")}>{"Cancel return"}</button><button className="bp" disabled={Boolean(v?.oi6Blocked)} onClick={(typeof (v?.oi6PostReturn) === 'function' ? (v?.oi6PostReturn) : undefined) as any} style={dcStyle("min-height:48px;border:0;border-radius:10px;background:#162660;color:white;font-weight:700")}>{"Record simulated return"}</button></div></>) : null}</section></>) : null}<div style={dcStyle("display:flex;flex-direction:column;gap:8px")}><h3 style={dcStyle("margin:0;font-size:13px;font-weight:600;color:#454F70")}>{"Receipt"}</h3><div style={dcStyle(("display:flex;align-items:center;gap:10px;border-radius:14px;background:" + dcStr(v?.d?.pr?.bg) + ";color:" + dcStr(v?.d?.pr?.fg) + ";padding:10px 12px"))}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={dcStyle("flex:none")}><path d={(v?.d?.pr?.d) == null || (v?.d?.pr?.d) === false ? undefined : (v?.d?.pr?.d) === true ? '' : String(v?.d?.pr?.d)}></path></svg><span style={dcStyle("flex:1;font-size:15px;font-weight:500")}>{dcStr(v?.d?.pr?.text)}</span>{Boolean(v?.d?.canReprint) ? (<><button className="bs" onClick={(typeof (v?.openReprint) === 'function' ? (v?.openReprint) : undefined) as any} style={dcStyle("height:40px;padding:0 12px;border:1px solid #D9CFC0;border-radius:10px;background:#ffffff;color:#162660;font-size:15px;font-weight:600")}>{"Reprint…"}</button></>) : null}</div>{Boolean(v?.d?.legacy) ? (<><div style={dcStyle("display:flex;gap:8px;flex-wrap:wrap")}><button className="bs" onClick={(typeof (v?.pdfA4) === 'function' ? (v?.pdfA4) : undefined) as any} style={dcStyle("height:44px;padding:0 14px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px")}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.download) == null || (v?.ic?.download) === false ? undefined : (v?.ic?.download) === true ? '' : String(v?.ic?.download)}></path></svg>{"A4 PDF"}</button><button className="bs" onClick={(typeof (v?.pdf80) === 'function' ? (v?.pdf80) : undefined) as any} style={dcStyle("height:44px;padding:0 14px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px")}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.download) == null || (v?.ic?.download) === false ? undefined : (v?.ic?.download) === true ? '' : String(v?.ic?.download)}></path></svg>{"80 mm PDF"}</button><button className="bs" onClick={(typeof (v?.sendWa) === 'function' ? (v?.sendWa) : undefined) as any} aria-label="Send the bill on WhatsApp" style={dcStyle("height:44px;padding:0 12px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px")}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.chat) == null || (v?.ic?.chat) === false ? undefined : (v?.ic?.chat) === true ? '' : String(v?.ic?.chat)}></path></svg>{"WhatsApp"}</button></div></>) : null}</div></div><div style={dcStyle("flex:none;display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid #F6F0E7")}><span style={dcStyle("flex:1;min-width:0;font-size:13px;line-height:1.4;color:#5B6585")}>{dcStr(v?.footNote)}</span>{Boolean(v?.canExchange) ? (<><a className="bs" href={dcHref("ShoeExchangeFind.dc.html")} style={dcStyle("height:44px;padding:0 14px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;color:#162660;text-decoration:none;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;flex:none")} onClick={dcLinkClick("ShoeExchangeFind.dc.html", undefined)}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.refresh) == null || (v?.ic?.refresh) === false ? undefined : (v?.ic?.refresh) === true ? '' : String(v?.ic?.refresh)}></path></svg>{"Exchange a size"}</a></>) : null}{Boolean(v?.legacyOwner) ? (<><a className="bs" href={dcHref("Returns.dc.html")} style={dcStyle("height:44px;padding:0 14px;border:1px solid #D9CFC0;border-radius:12px;background:#ffffff;color:#162660;text-decoration:none;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;flex:none")} onClick={dcLinkClick("Returns.dc.html", undefined)}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.ret) == null || (v?.ic?.ret) === false ? undefined : (v?.ic?.ret) === true ? '' : String(v?.ic?.ret)}></path></svg>{"Return items"}</a></>) : null}{Boolean(v?.isCashier) ? (<><span style={dcStyle("flex:none;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#5B6585")}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.lock) == null || (v?.ic?.lock) === false ? undefined : (v?.ic?.lock) === true ? '' : String(v?.ic?.lock)}></path></svg>{"Returns and refunds: owner"}</span></>) : null}</div></section></>) : null}</div></>) : null}</div>{Boolean(v?.refundOpen) ? (<><div style={dcStyle(("position:absolute;inset:0;z-index:20;display:flex;align-items:" + dcStr(v?.L?.sheetAlign) + ";justify-content:center;animation:zfade .15s ease-out"))}><button aria-label="Cancel refund" tabIndex={-1} onClick={(typeof (v?.closeSheet) === 'function' ? (v?.closeSheet) : undefined) as any} style={dcStyle("position:absolute;inset:0;border:0;background:rgba(12,20,50,.45)")}></button><div role="dialog" aria-modal="true" aria-labelledby="rf-t" style={dcStyle(("position:relative;width:" + dcStr(v?.L?.sheetW) + ";max-width:100%;background:#ffffff;border-radius:" + dcStr(v?.L?.sheetR) + ";box-shadow:0 18px 48px rgba(12,20,50,.3);padding:20px;display:flex;flex-direction:column;gap:14px;animation:zsheet .2s ease-out"))}><div style={dcStyle("display:flex;align-items:flex-start;gap:12px")}><span style={dcStyle("flex:1;display:flex;flex-direction:column;gap:2px")}><span style={dcStyle("font-size:13px;font-weight:600;color:#5B6585")}>{("Bill " + dcStr(v?.d?.no) + " · " + dcStr(v?.d?.cust))}</span><span id="rf-t" style={dcStyle("font-family:Outfit,sans-serif;font-size:20px;font-weight:700")}>{"Pay the refund in cash"}</span></span><button onClick={(typeof (v?.closeSheet) === 'function' ? (v?.closeSheet) : undefined) as any} aria-label="Close" style={dcStyle("width:44px;height:44px;flex:none;border:0;border-radius:999px;background:#F6F0E7;display:flex;align-items:center;justify-content:center")}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d={(v?.ic?.x) == null || (v?.ic?.x) === false ? undefined : (v?.ic?.x) === true ? '' : String(v?.ic?.x)}></path></svg></button></div><div style={dcStyle("display:flex;flex-direction:column;gap:6px")}><label htmlFor="rf-a" style={dcStyle("font-size:13px;font-weight:600;color:#454F70")}>{"Amount"}</label><div className="field" style={dcStyle("height:56px;display:flex;align-items:center;gap:8px;border:1px solid #D9CFC0;border-radius:14px;padding:0 14px")}><span style={dcStyle("font-size:17px;font-weight:600;color:#5B6585")}>{"Rs"}</span><input id="rf-a" inputMode="numeric" autoComplete="off" value={dcStr(v?.rfAmt)} onChange={(typeof (v?.onRfAmt) === 'function' ? (v?.onRfAmt) : undefined) as any} className="num" style={dcStyle("flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:22px;font-weight:700;text-align:right")} /></div><span className="num" style={dcStyle(("font-size:13px;color:" + dcStr(v?.rfHintFg)))}>{dcStr(v?.rfHint)}</span></div><div style={dcStyle("display:flex;flex-direction:column;gap:6px")}><label htmlFor="rf-r" style={dcStyle("font-size:13px;font-weight:600;color:#454F70")}>{"Reference"}</label><div className="field" style={dcStyle("height:52px;display:flex;align-items:center;border:1px solid #D9CFC0;border-radius:14px;padding:0 14px")}><input id="rf-r" autoComplete="off" value={dcStr(v?.rfRef)} onChange={(typeof (v?.onRfRef) === 'function' ? (v?.onRfRef) : undefined) as any} placeholder="e.g. RF-1036" style={dcStyle("flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:16px")} /></div><span style={dcStyle("font-size:13px;color:#5B6585")}>{"Write it on the return slip too, so the drawer count can be matched later."}</span></div><div style={dcStyle("display:flex;align-items:center;gap:10px;border-radius:14px;background:#F8F2E9;padding:10px 12px;font-size:13px;line-height:1.5;color:#454F70")}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={dcStyle("flex:none")}><path d={(v?.ic?.cash) == null || (v?.ic?.cash) === false ? undefined : (v?.ic?.cash) === true ? '' : String(v?.ic?.cash)}></path></svg><span>{"Comes out of the "}<b>{"Counter 1 drawer"}</b>{" on your open shift. Cash expected in the drawer goes down by this amount."}</span></div><div style={dcStyle("display:flex;gap:10px")}><button className="bs" onClick={(typeof (v?.closeSheet) === 'function' ? (v?.closeSheet) : undefined) as any} style={dcStyle("height:56px;padding:0 18px;border:1px solid #D9CFC0;border-radius:14px;background:#ffffff;font-size:16px;font-weight:600")}>{"Cancel"}</button><button className="bp" onClick={(typeof (v?.payRefund) === 'function' ? (v?.payRefund) : undefined) as any} disabled={Boolean(v?.rfBlocked)} style={dcStyle("flex:1;height:56px;border:0;border-radius:14px;background:#162660;color:#FFFFFF;font-size:17px;font-weight:700;box-shadow:inset 0 -1px 0 #2E46A0;display:flex;align-items:center;justify-content:center;gap:8px")}>{Boolean(v?.paying) ? (<><span aria-hidden="true" style={dcStyle("width:20px;height:20px;border-radius:999px;border:2.5px solid rgba(22,38,96,.25);border-top-color:#162660;animation:zspin .8s linear infinite")}></span></>) : null}<span className="num">{dcStr(v?.rfBtn)}</span></button></div></div></div></>) : null}{Boolean(v?.reprintOpen) ? (<><div style={dcStyle(("position:absolute;inset:0;z-index:20;display:flex;align-items:" + dcStr(v?.L?.sheetAlign) + ";justify-content:center;animation:zfade .15s ease-out"))}><button aria-label="Close" tabIndex={-1} onClick={(typeof (v?.closeSheet) === 'function' ? (v?.closeSheet) : undefined) as any} style={dcStyle("position:absolute;inset:0;border:0;background:rgba(12,20,50,.45)")}></button><div role="dialog" aria-modal="true" aria-labelledby="rp-t" style={dcStyle(("position:relative;width:" + dcStr(v?.L?.sheetW) + ";max-width:100%;background:#ffffff;border-radius:" + dcStr(v?.L?.sheetR) + ";box-shadow:0 18px 48px rgba(12,20,50,.3);padding:20px;display:flex;flex-direction:column;gap:14px;animation:zsheet .2s ease-out"))}><div style={dcStyle("display:flex;align-items:flex-start;gap:12px")}><span style={dcStyle("flex:1;display:flex;flex-direction:column;gap:2px")}><span style={dcStyle("font-size:13px;font-weight:600;color:#5B6585")}>{("Bill " + dcStr(v?.d?.no) + " · " + dcStr(v?.d?.pr?.short))}</span><span id="rp-t" style={dcStyle("font-family:Outfit,sans-serif;font-size:20px;font-weight:700")}>{"Reprint the receipt"}</span></span><button onClick={(typeof (v?.closeSheet) === 'function' ? (v?.closeSheet) : undefined) as any} aria-label="Close" style={dcStyle("width:44px;height:44px;flex:none;border:0;border-radius:999px;background:#F6F0E7;display:flex;align-items:center;justify-content:center")}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d={(v?.ic?.x) == null || (v?.ic?.x) === false ? undefined : (v?.ic?.x) === true ? '' : String(v?.ic?.x)}></path></svg></button></div>{Boolean(v?.isOwner) ? (<><div style={dcStyle("display:flex;flex-direction:column;gap:14px")}>{Boolean(v?.d?.isUnknown) ? (<><button role="checkbox" aria-checked={(v?.rpCheckedStr) == null || (v?.rpCheckedStr) === false ? undefined : (v?.rpCheckedStr) === true ? '' : String(v?.rpCheckedStr)} onClick={(typeof (v?.toggleChecked) === 'function' ? (v?.toggleChecked) : undefined) as any} style={dcStyle(("display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border:" + dcStr(v?.rpBox?.border) + ";border-radius:14px;background:" + dcStr(v?.rpBox?.bg) + ";text-align:left"))}><span style={dcStyle(("width:22px;height:22px;flex:none;margin-top:1px;border-radius:6px;border:1.5px solid " + dcStr(v?.rpBox?.tick) + ";background:" + dcStr(v?.rpBox?.tickBg) + ";color:#ffffff;display:flex;align-items:center;justify-content:center"))}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.rpBox?.d) == null || (v?.rpBox?.d) === false ? undefined : (v?.rpBox?.d) === true ? '' : String(v?.rpBox?.d)}></path></svg></span><span style={dcStyle("display:flex;flex-direction:column;gap:2px")}><span style={dcStyle("font-size:15px;font-weight:600")}>{"I checked the printer: no receipt came out"}</span><span style={dcStyle("font-size:13px;color:#5B6585")}>{"If one did print, give the customer that one instead."}</span></span></button></>) : null}<div style={dcStyle("display:flex;flex-direction:column;gap:6px")}><label htmlFor="rp-r" style={dcStyle("font-size:13px;font-weight:600;color:#454F70")}>{"Reason"}</label><div className="field" style={dcStyle("border:1px solid #D9CFC0;border-radius:14px;padding:12px 14px")}><textarea id="rp-r" rows={2} value={dcStr(v?.rpReason)} onChange={(typeof (v?.onRpReason) === 'function' ? (v?.onRpReason) : undefined) as any} placeholder="e.g. Paper ran out mid-print" style={dcStyle("display:block;width:100%;min-height:48px;border:0;padding:0;font-size:16px;resize:none;outline:0;background:transparent")}></textarea></div><span className="num" style={dcStyle(("font-size:13px;color:" + dcStr(v?.rpHintFg)))}>{dcStr(v?.rpHint)}</span></div><span style={dcStyle("font-size:13px;line-height:1.5;color:#5B6585")}>{"The new receipt is marked “Copy”, linked to the first print and kept in the audit trail."}</span><div style={dcStyle("display:flex;gap:10px")}><button className="bs" onClick={(typeof (v?.closeSheet) === 'function' ? (v?.closeSheet) : undefined) as any} style={dcStyle("height:56px;padding:0 18px;border:1px solid #D9CFC0;border-radius:14px;background:#ffffff;font-size:16px;font-weight:600")}>{"Cancel"}</button><button className="bk" onClick={(typeof (v?.doReprint) === 'function' ? (v?.doReprint) : undefined) as any} disabled={Boolean(v?.rpBlocked)} style={dcStyle("flex:1;height:56px;border:0;border-radius:14px;background:#162660;color:#ffffff;font-size:17px;font-weight:700")}>{"Approve and reprint"}</button></div></div></>) : null}{Boolean(v?.isCashier) ? (<><div style={dcStyle("display:flex;flex-direction:column;gap:14px")}><div style={dcStyle("display:flex;gap:10px;border-radius:14px;background:#EAF2FD;color:#24398A;padding:12px 14px;font-size:15px;line-height:1.5")}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={dcStyle("flex:none;margin-top:2px")}><path d={(v?.ic?.lock) == null || (v?.ic?.lock) === false ? undefined : (v?.ic?.lock) === true ? '' : String(v?.ic?.lock)}></path></svg><span>{"Only the owner can approve a reprint, so one sale can’t become two receipts. Ask Hamza to open "}<b>{("Bill " + dcStr(v?.d?.no))}</b>{" in his Bill book."}</span></div><button className="bs" onClick={(typeof (v?.closeSheet) === 'function' ? (v?.closeSheet) : undefined) as any} style={dcStyle("height:56px;border:1px solid #D9CFC0;border-radius:14px;background:#ffffff;font-size:16px;font-weight:600")}>{"OK"}</button></div></>) : null}</div></div></>) : null}{Boolean(v?.toastOn) ? (<><div role="status" style={dcStyle("position:absolute;left:16px;right:16px;bottom:20px;z-index:30;display:flex;justify-content:center;pointer-events:none")}><span style={dcStyle("min-height:48px;display:flex;align-items:center;gap:10px;padding:0 16px;border-radius:14px;background:#162660;color:#ffffff;font-size:15px;box-shadow:0 12px 28px rgba(12,20,50,.28);animation:zup .2s ease-out")}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7FD6A4" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={(v?.ic?.checkCircle) == null || (v?.ic?.checkCircle) === false ? undefined : (v?.ic?.checkCircle) === true ? '' : String(v?.ic?.checkCircle)}></path></svg>{dcStr(v?.toastText)}</span></div></>) : null}</div>
-      </>
-    );
+function statusPillStyle(status: BillPaymentStatus): {
+  bg: string;
+  fg: string;
+  label: string;
+} {
+  if (status === 'paid') {
+    return { bg: '#E8F6EE', fg: '#14532D', label: 'Paid' };
   }
+  if (status === 'partial') {
+    return { bg: '#FEF3C7', fg: '#92400E', label: 'Partial' };
+  }
+  return { bg: '#FDF0EF', fg: '#B42318', label: 'Unpaid' };
+}
+
+function billDetailToCompletedSale(b: BillDetailRecord): CompletedSaleRecord {
+  return {
+    id: b.id,
+    billNo: b.billNo,
+    billNumber: b.billNumber,
+    receiptNumber: b.receiptNumber,
+    receiptId: b.receiptId,
+    status: b.status,
+    shop: b.shop,
+    staff: b.staff,
+    customer: b.customer
+      ? {
+          id: b.customer.id,
+          name: b.customer.name,
+          fullName: b.customer.name,
+          phone: b.customer.phone,
+          khata: b.customer.khata,
+          khataBalance: b.customer.khata,
+          last: '',
+        }
+      : null,
+    lines: b.lines,
+    parts: b.parts,
+    method: b.method,
+    count: b.count,
+    subtotal: b.subtotal,
+    discount: b.discount,
+    goods: b.goods,
+    fee: b.fee,
+    tax: b.tax,
+    total: b.total,
+    paidAmount: b.paidAmount,
+    dueAmount: b.dueAmount,
+    received: b.received,
+    change: b.change,
+    notes: b.notes,
+    soldAt: b.soldAt,
+    dateLabel: b.dateLabel,
+    time: b.time,
+  };
+}
+
+export default function BillBook({ bill: initialBillProp, size, onNavigate }: BillBookProps) {
+  const isCompact = size === 'phone';
+
+  const [listData, setListData] = useState<BillsListResponse | null>(null);
+  const [listLoading, setListLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
+
+  // Filters
+  const [searchInput, setSearchInput] = useState(initialBillProp ? String(initialBillProp) : '');
+  const [debouncedSearch, setDebouncedSearch] = useState(
+    initialBillProp ? String(initialBillProp) : ''
+  );
+  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'partial' | 'unpaid'>('all');
+  const [methodFilter, setMethodFilter] = useState<'all' | 'cash' | 'khata' | 'digital' | 'split'>(
+    'all'
+  );
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'highest' | 'lowest' | 'balance'>(
+    'newest'
+  );
+  const [page, setPage] = useState(1);
+
+  // Selected bill detail
+  const [selectedBillId, setSelectedBillId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<BillDetailRecord | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+
+  // Printer configuration
+  const [printConfig, setPrintConfig] = useState<PrintersBootstrapResponse | null>(null);
+
+  // Record Payment Modal
+  const [payModalOpen, setPayModalOpen] = useState(false);
+  const [payMethod, setPayMethod] = useState<string>('cash');
+  const [payAmount, setPayAmount] = useState<string>('');
+  const [payRef, setPayRef] = useState<string>('');
+  const [payNote, setPayNote] = useState<string>('');
+  const [paySaving, setPaySaving] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+
+  // Feedback toast
+  const [toast, setToast] = useState<string | null>(null);
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3400);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Debounce search input
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 240);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  // Hydrate DB printer config once so receipt & invoice printing uses saved settings
+  useEffect(() => {
+    void loadRuntimePrintConfig().then((cfg) => {
+      if (cfg) setPrintConfig(cfg);
+    });
+  }, []);
+
+  const loadBills = useCallback(async () => {
+    setListLoading(true);
+    setListError(null);
+    const res = await billsApi.listBills({
+      q: debouncedSearch || undefined,
+      status: statusFilter,
+      method: methodFilter,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+      sort: sortBy,
+      page,
+      limit: 25,
+    });
+    setListLoading(false);
+    if (!res.ok || !res.data) {
+      setListError(res.error?.message || 'Could not load bills.');
+      return;
+    }
+    setListData(res.data);
+
+    const rows = res.data.bills || [];
+    if (rows.length === 0) {
+      setSelectedBillId(null);
+      setDetail(null);
+      return;
+    }
+    setSelectedBillId((prev) => {
+      if (prev && rows.some((r) => r.id === prev)) return prev;
+      return isCompact ? null : rows[0].id;
+    });
+  }, [debouncedSearch, statusFilter, methodFilter, dateFrom, dateTo, sortBy, page, isCompact]);
+
+  useEffect(() => {
+    void loadBills();
+  }, [loadBills]);
+
+  const loadBillDetail = useCallback(async (billId: string) => {
+    setDetailLoading(true);
+    setDetailError(null);
+    const res = await billsApi.getBillDetail(billId);
+    setDetailLoading(false);
+    if (!res.ok || !res.data?.bill) {
+      setDetailError(res.error?.message || 'Could not load bill details.');
+      return;
+    }
+    setDetail(res.data.bill);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedBillId) {
+      setDetail(null);
+      return;
+    }
+    void loadBillDetail(selectedBillId);
+  }, [selectedBillId, loadBillDetail]);
+
+  const defaultPaperWidth = useMemo<58 | 80 | 210>(() => {
+    const w = printConfig?.receiptSettings?.paperWidthMm;
+    if (w === 58 || w === 210) return w;
+    return 80;
+  }, [printConfig]);
+
+  const handlePrint = async (format: 58 | 80 | 210) => {
+    if (!detail) return;
+    try {
+      const saleObj = billDetailToCompletedSale(detail);
+      const msg = printBillInvoiceDirect(saleObj, format, true);
+      showToast(msg);
+      void printersApi.logPrintJob({
+        printerId: printConfig?.defaultReceiptPrinter?.id || null,
+        documentType: format === 210 ? 'invoice' : 'receipt',
+        referenceLabel: `Bill #${detail.billNo} (${detail.receiptNumber})`,
+        mediaSize: format === 210 ? 'A4' : `${format}mm`,
+        copies: printConfig?.receiptSettings?.copies || 1,
+        saleId: detail.id,
+        status: 'dialog_opened',
+      });
+    } catch (err: any) {
+      showToast(err?.message || 'Could not open print dialog.');
+    }
+  };
+
+  const handleDownload = (format: 58 | 80 | 210) => {
+    if (!detail) return;
+    try {
+      const saleObj = billDetailToCompletedSale(detail);
+      const msg = downloadBillInvoice(saleObj, format, true);
+      showToast(msg);
+      void printersApi.logPrintJob({
+        printerId: printConfig?.defaultReceiptPrinter?.id || null,
+        documentType: format === 210 ? 'invoice' : 'receipt',
+        referenceLabel: `Bill #${detail.billNo} download`,
+        mediaSize: format === 210 ? 'A4' : `${format}mm`,
+        copies: 1,
+        saleId: detail.id,
+        status: 'downloaded',
+      });
+    } catch (err: any) {
+      showToast(err?.message || 'Could not download invoice.');
+    }
+  };
+
+  const handleShare = async () => {
+    if (!detail) return;
+    const summaryText = [
+      `${detail.shop.name} — Bill #${detail.billNo} (${detail.receiptNumber})`,
+      `Date: ${detail.dateLabel} ${detail.time}`,
+      `Customer: ${detail.customer ? `${detail.customer.name}${detail.customer.phone ? ` (${detail.customer.phone})` : ''}` : 'Walk-in'}`,
+      `Items (${detail.count}): ${detail.lines.map((l) => `${l.name} x${l.qty}`).join(', ')}`,
+      `Total: ${fmtRs(detail.total)} | Paid: ${fmtRs(detail.paidAmount)} | Balance Due: ${fmtRs(detail.dueAmount)}`,
+    ].join('\n');
+
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: `Bill #${detail.billNo} — ${detail.shop.name}`,
+          text: summaryText,
+        });
+        showToast('Bill summary shared.');
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(summaryText);
+        showToast('Bill summary copied to clipboard.');
+        return;
+      }
+      showToast('Share not supported in this browser; use Download instead.');
+    } catch {
+      // user cancelled share dialog
+    }
+  };
+
+  const openPaymentModal = () => {
+    if (!detail || detail.dueAmount <= 0) return;
+    setPayMethod('cash');
+    setPayAmount(String(detail.dueAmount));
+    setPayRef('');
+    setPayNote('');
+    setPayError(null);
+    setPayModalOpen(true);
+  };
+
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    setPayError(null);
+
+    const parsed = Math.round(Number(payAmount) * 100) / 100;
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setPayError('Enter a valid payment amount greater than Rs 0.');
+      return;
+    }
+    if (parsed > detail.dueAmount + 0.009) {
+      setPayError(`Amount cannot exceed remaining balance (${fmtRs(detail.dueAmount)}).`);
+      return;
+    }
+
+    setPaySaving(true);
+    const res = await billsApi.recordPayment(detail.id, {
+      methodCode: payMethod,
+      amount: parsed,
+      referenceNo: payRef.trim() || undefined,
+      note: payNote.trim() || undefined,
+    });
+    setPaySaving(false);
+
+    if (!res.ok || !res.data?.bill) {
+      setPayError(res.error?.message || 'Could not record payment.');
+      return;
+    }
+
+    setDetail(res.data.bill);
+    setPayModalOpen(false);
+    showToast(`Recorded ${fmtRs(parsed)} payment on Bill #${detail.billNo}.`);
+    void loadBills();
+  };
+
+  const summary = listData?.summary || {
+    totalBills: 0,
+    totalSales: 0,
+    collectedTotal: 0,
+    paidBills: 0,
+    partiallyPaidBills: 0,
+    unpaidBills: 0,
+    outstandingBalance: 0,
+  };
+  const bills: BillListItem[] = listData?.bills || [];
+  const pagination = listData?.pagination || { page: 1, limit: 25, totalCount: 0, totalPages: 1 };
+
+  const hasActiveFilters = Boolean(
+    searchInput || statusFilter !== 'all' || methodFilter !== 'all' || dateFrom || dateTo
+  );
+
+  const clearFilters = () => {
+    setSearchInput('');
+    setDebouncedSearch('');
+    setStatusFilter('all');
+    setMethodFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    setSortBy('newest');
+    setPage(1);
+  };
+
+  return (
+    <div
+      style={{
+        height: '100%',
+        width: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        background: '#F1E4D1',
+        color: '#162660',
+        fontFamily: "Outfit, 'Segoe UI', Roboto, system-ui, sans-serif",
+        overflow: 'hidden',
+      }}
+    >
+      {/* Header & KPI Strip */}
+      <div
+        style={{
+          flex: 'none',
+          padding: isCompact ? '14px 14px 10px' : '18px 24px 14px',
+          borderBottom: '1px solid #E9E1D5',
+          background: '#F8F2E9',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <h1 style={{ margin: 0, fontSize: isCompact ? '20px' : '24px', fontWeight: 700 }}>
+              Bill Book
+            </h1>
+            <p style={{ margin: '2px 0 0', fontSize: '13.5px', color: '#5B6585' }}>
+              {listData?.shop?.name
+                ? `${listData.shop.name} · ${listData.shop.branchName} · `
+                : ''}
+              All sales bills, payment history, balances, and printable invoices.
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {onNavigate ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('printers')}
+                style={{
+                  height: '38px',
+                  padding: '0 13px',
+                  borderRadius: '10px',
+                  border: '1px solid #D9CFC0',
+                  background: '#FFFFFF',
+                  color: '#162660',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                <Printer size={15} />
+                {defaultPaperWidth === 210 ? 'A4 Invoice' : `${defaultPaperWidth}mm Thermal`}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void loadBills()}
+              disabled={listLoading}
+              style={{
+                height: '38px',
+                padding: '0 13px',
+                borderRadius: '10px',
+                border: '1px solid #D9CFC0',
+                background: '#FFFFFF',
+                color: '#162660',
+                fontSize: '13px',
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                cursor: 'pointer',
+              }}
+            >
+              <RefreshCw size={14} />
+              Refresh
+            </button>
+            {onNavigate ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('sell')}
+                style={{
+                  height: '38px',
+                  padding: '0 15px',
+                  borderRadius: '10px',
+                  border: 0,
+                  background: '#162660',
+                  color: '#FFFFFF',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                <Receipt size={15} />
+                New Sale
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {/* KPI Cards */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: isCompact
+              ? 'repeat(2, minmax(0, 1fr))'
+              : 'repeat(6, minmax(0, 1fr))',
+            gap: '10px',
+          }}
+        >
+          {[
+            { label: 'Total Bills', value: String(summary.totalBills), accent: '#162660', bg: '#FFFFFF' },
+            { label: 'Total Sales', value: fmtRs(summary.totalSales), accent: '#162660', bg: '#FFFFFF' },
+            { label: 'Paid Bills', value: String(summary.paidBills), accent: '#14532D', bg: '#F2FBF5' },
+            { label: 'Partial', value: String(summary.partiallyPaidBills), accent: '#92400E', bg: '#FFFBEB' },
+            { label: 'Unpaid', value: String(summary.unpaidBills), accent: '#B42318', bg: '#FEF4F3' },
+            {
+              label: 'Outstanding Due',
+              value: fmtRs(summary.outstandingBalance),
+              accent: summary.outstandingBalance > 0 ? '#B42318' : '#14532D',
+              bg: summary.outstandingBalance > 0 ? '#FEF4F3' : '#F2FBF5',
+            },
+          ].map((kpi) => (
+            <div
+              key={kpi.label}
+              style={{
+                padding: '10px 12px',
+                borderRadius: '12px',
+                background: kpi.bg,
+                border: '1px solid #E9E1D5',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px',
+              }}
+            >
+              <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#5B6585' }}>
+                {kpi.label}
+              </span>
+              <span
+                className="num"
+                style={{
+                  fontSize: '17px',
+                  fontWeight: 700,
+                  color: kpi.accent,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {kpi.value}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {/* Filter Bar */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div
+            style={{
+              flex: '1 1 230px',
+              minWidth: '200px',
+              height: '40px',
+              background: '#FFFFFF',
+              border: '1px solid #D9CFC0',
+              borderRadius: '10px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '0 10px',
+            }}
+          >
+            <Search size={16} color="#5B6585" />
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search bill #, receipt #, customer, phone, or ref…"
+              style={{
+                flex: 1,
+                border: 0,
+                outline: 0,
+                background: 'transparent',
+                fontSize: '14px',
+                color: '#162660',
+                fontFamily: 'inherit',
+              }}
+            />
+            {searchInput ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchInput('')}
+                style={{ border: 0, background: 'transparent', cursor: 'pointer', color: '#5B6585', display: 'flex' }}
+              >
+                <X size={15} />
+              </button>
+            ) : null}
+          </div>
+
+          {/* Payment Status Tabs */}
+          <div
+            style={{
+              display: 'inline-flex',
+              background: '#ECE4D8',
+              padding: '3px',
+              borderRadius: '10px',
+              gap: '2px',
+            }}
+          >
+            {(
+              [
+                ['all', 'All'],
+                ['paid', 'Paid'],
+                ['partial', 'Partial'],
+                ['unpaid', 'Unpaid'],
+              ] as const
+            ).map(([val, label]) => {
+              const active = statusFilter === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(val);
+                    setPage(1);
+                  }}
+                  style={{
+                    height: '34px',
+                    padding: '0 11px',
+                    border: 0,
+                    borderRadius: '8px',
+                    background: active ? '#FFFFFF' : 'transparent',
+                    color: active ? '#162660' : '#454F70',
+                    fontSize: '13px',
+                    fontWeight: active ? 700 : 600,
+                    cursor: 'pointer',
+                    boxShadow: active ? '0 1px 2px rgba(22,38,96,0.1)' : 'none',
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          <select
+            aria-label="Filter by payment method"
+            value={methodFilter}
+            onChange={(e) => {
+              setMethodFilter(e.target.value as any);
+              setPage(1);
+            }}
+            style={{
+              height: '40px',
+              padding: '0 10px',
+              borderRadius: '10px',
+              border: '1px solid #D9CFC0',
+              background: '#FFFFFF',
+              color: '#162660',
+              fontSize: '13px',
+              fontWeight: 600,
+              fontFamily: 'inherit',
+            }}
+          >
+            <option value="all">All Methods</option>
+            <option value="cash">Cash</option>
+            <option value="khata">Khata / Credit</option>
+            <option value="digital">Digital / Bank</option>
+            <option value="split">Split Payment</option>
+          </select>
+
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <Calendar size={14} color="#5B6585" />
+            <input
+              type="date"
+              aria-label="From date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setPage(1);
+              }}
+              style={{
+                height: '40px',
+                padding: '0 8px',
+                borderRadius: '10px',
+                border: '1px solid #D9CFC0',
+                background: '#FFFFFF',
+                color: '#162660',
+                fontSize: '12.5px',
+                fontFamily: 'inherit',
+              }}
+            />
+            <span style={{ color: '#5B6585', fontSize: '12px' }}>to</span>
+            <input
+              type="date"
+              aria-label="To date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
+              style={{
+                height: '40px',
+                padding: '0 8px',
+                borderRadius: '10px',
+                border: '1px solid #D9CFC0',
+                background: '#FFFFFF',
+                color: '#162660',
+                fontSize: '12.5px',
+                fontFamily: 'inherit',
+              }}
+            />
+          </div>
+
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <SlidersHorizontal size={14} color="#5B6585" />
+            <select
+              aria-label="Sort bills"
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value as any);
+                setPage(1);
+              }}
+              style={{
+                height: '40px',
+                padding: '0 10px',
+                borderRadius: '10px',
+                border: '1px solid #D9CFC0',
+                background: '#FFFFFF',
+                color: '#162660',
+                fontSize: '13px',
+                fontWeight: 600,
+                fontFamily: 'inherit',
+              }}
+            >
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+              <option value="highest">Highest Total</option>
+              <option value="lowest">Lowest Total</option>
+              <option value="balance">Highest Due Balance</option>
+            </select>
+          </div>
+
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              style={{
+                height: '40px',
+                padding: '0 12px',
+                borderRadius: '10px',
+                border: '1px solid #D9CFC0',
+                background: '#FFFFFF',
+                color: '#B42318',
+                fontSize: '13px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Clear Filters
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Main Split Body */}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'grid',
+          gridTemplateColumns: isCompact ? '1fr' : 'minmax(340px, 430px) minmax(0, 1fr)',
+          overflow: 'hidden',
+        }}
+      >
+        {/* Left Pane: Bills List */}
+        {(!isCompact || !selectedBillId) ? (
+          <section
+            aria-label="Bills list"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              minHeight: 0,
+              borderRight: isCompact ? 0 : '1px solid #E9E1D5',
+              background: '#FAF6F0',
+            }}
+          >
+            <div style={{ flex: 1, overflowY: 'auto', padding: '12px' }}>
+              {listError ? (
+                <div
+                  role="alert"
+                  style={{
+                    padding: '14px',
+                    borderRadius: '12px',
+                    background: '#FDF0EF',
+                    border: '1px solid #F4B9B4',
+                    color: '#B42318',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    fontSize: '13.5px',
+                  }}
+                >
+                  <AlertCircle size={18} />
+                  <span>{listError}</span>
+                </div>
+              ) : listLoading ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <div
+                      key={n}
+                      style={{
+                        height: '86px',
+                        borderRadius: '14px',
+                        background: '#FFFFFF',
+                        border: '1px solid #E9E1D5',
+                        opacity: 0.65,
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : bills.length === 0 ? (
+                <div
+                  style={{
+                    padding: '36px 20px',
+                    textAlign: 'center',
+                    background: '#FFFFFF',
+                    border: '1px dashed #C8BCAA',
+                    borderRadius: '16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '8px',
+                  }}
+                >
+                  <Receipt size={28} color="#5B6585" />
+                  <div style={{ fontSize: '16px', fontWeight: 700 }}>
+                    {hasActiveFilters ? 'No matching bills found' : 'No bills recorded yet'}
+                  </div>
+                  <div style={{ fontSize: '13.5px', color: '#5B6585', maxWidth: '280px' }}>
+                    {hasActiveFilters
+                      ? 'Adjust your search query, payment status, or date range.'
+                      : 'Completed sales from the Sell register automatically appear here.'}
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {bills.map((b) => {
+                    const selected = b.id === selectedBillId;
+                    const pill = statusPillStyle(b.paymentStatus);
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => setSelectedBillId(b.id)}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          padding: '13px 14px',
+                          borderRadius: '14px',
+                          border: selected ? '2px solid #162660' : '1px solid #E9E1D5',
+                          background: selected ? '#EEF5FE' : '#FFFFFF',
+                          color: '#162660',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '6px',
+                          transition: 'background 0.15s ease',
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                            <span className="num" style={{ fontWeight: 700, fontSize: '15px' }}>
+                              Bill #{b.billNo}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: pill.bg,
+                                color: pill.fg,
+                              }}
+                            >
+                              {pill.label}
+                            </span>
+                          </div>
+                          <span className="num" style={{ fontWeight: 700, fontSize: '15.5px' }}>
+                            {fmtRs(b.total)}
+                          </span>
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            fontSize: '13px',
+                            color: '#454F70',
+                          }}
+                        >
+                          <span
+                            style={{
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {b.customer?.name || 'Walk-in Customer'}
+                            {b.customer?.phone ? ` · ${b.customer.phone}` : ''}
+                          </span>
+                          <span style={{ whiteSpace: 'nowrap', color: '#5B6585' }}>
+                            {b.method} · {b.itemCount} {b.itemCount === 1 ? 'item' : 'items'}
+                          </span>
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            fontSize: '12px',
+                            color: '#5B6585',
+                          }}
+                        >
+                          <span>
+                            {b.dateLabel} · {b.timeLabel} · {b.staff}
+                          </span>
+                          {b.dueAmount > 0 ? (
+                            <span className="num" style={{ fontWeight: 700, color: '#B42318' }}>
+                              Due {fmtRs(b.dueAmount)}
+                            </span>
+                          ) : (
+                            <span style={{ color: '#14532D', fontWeight: 600 }}>Settled</span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Pagination Footer */}
+            <div
+              style={{
+                flex: 'none',
+                padding: '10px 14px',
+                borderTop: '1px solid #E9E1D5',
+                background: '#FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                fontSize: '13px',
+                color: '#5B6585',
+              }}
+            >
+              <span>
+                Showing {bills.length} of {pagination.totalCount} bill
+                {pagination.totalCount === 1 ? '' : 's'}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  disabled={pagination.page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '8px',
+                    border: '1px solid #D9CFC0',
+                    background: '#FFFFFF',
+                    color: '#162660',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: pagination.page <= 1 ? 0.45 : 1,
+                    cursor: pagination.page <= 1 ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <span className="num" style={{ fontWeight: 600, color: '#162660' }}>
+                  {pagination.page} / {pagination.totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={pagination.page >= pagination.totalPages}
+                  onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '8px',
+                    border: '1px solid #D9CFC0',
+                    background: '#FFFFFF',
+                    color: '#162660',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: pagination.page >= pagination.totalPages ? 0.45 : 1,
+                    cursor: pagination.page >= pagination.totalPages ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        {/* Right Pane: Bill Detail & Payment History */}
+        {(!isCompact || selectedBillId) ? (
+          <section
+            aria-label="Bill details"
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              padding: isCompact ? '14px' : '20px 24px',
+              background: '#F1E4D1',
+            }}
+          >
+            {isCompact && selectedBillId ? (
+              <button
+                type="button"
+                onClick={() => setSelectedBillId(null)}
+                style={{
+                  marginBottom: '12px',
+                  height: '36px',
+                  padding: '0 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #D9CFC0',
+                  background: '#FFFFFF',
+                  color: '#162660',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                <ChevronLeft size={16} /> Back to Bills
+              </button>
+            ) : null}
+
+            {!selectedBillId ? (
+              <div
+                style={{
+                  height: '100%',
+                  minHeight: '300px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#5B6585',
+                  gap: '10px',
+                }}
+              >
+                <FileText size={32} />
+                <div style={{ fontSize: '15px', fontWeight: 600 }}>
+                  Select a bill from the list to inspect its full invoice and payment history.
+                </div>
+              </div>
+            ) : detailLoading ? (
+              <div
+                style={{
+                  padding: '28px',
+                  borderRadius: '18px',
+                  background: '#FFFFFF',
+                  border: '1px solid #E9E1D5',
+                  textAlign: 'center',
+                  color: '#5B6585',
+                }}
+              >
+                Loading bill details…
+              </div>
+            ) : detailError || !detail ? (
+              <div
+                role="alert"
+                style={{
+                  padding: '18px',
+                  borderRadius: '14px',
+                  background: '#FDF0EF',
+                  border: '1px solid #F4B9B4',
+                  color: '#B42318',
+                }}
+              >
+                {detailError || 'Bill details unavailable.'}
+              </div>
+            ) : (
+              <div style={{ maxWidth: '860px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {/* Top Invoice Header Card */}
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '18px',
+                    border: '1px solid #E9E1D5',
+                    padding: '18px 20px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: '12px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 700 }}>
+                          Bill #{detail.billNo}
+                        </h2>
+                        <span
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            padding: '3px 10px',
+                            borderRadius: '999px',
+                            background: statusPillStyle(detail.paymentStatus).bg,
+                            color: statusPillStyle(detail.paymentStatus).fg,
+                          }}
+                        >
+                          {statusPillStyle(detail.paymentStatus).label}
+                        </span>
+                        <span
+                          className="mono"
+                          style={{
+                            fontSize: '12.5px',
+                            color: '#5B6585',
+                            background: '#F6F0E7',
+                            padding: '3px 9px',
+                            borderRadius: '8px',
+                          }}
+                        >
+                          {detail.receiptNumber}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          marginTop: '6px',
+                          fontSize: '13.5px',
+                          color: '#5B6585',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '12px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <Clock size={14} /> {detail.dateLabel} · {detail.time}
+                        </span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <User size={14} /> Cashier: <b style={{ color: '#162660' }}>{detail.staff}</b>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Invoice Action Buttons */}
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      {detail.dueAmount > 0 ? (
+                        <button
+                          type="button"
+                          onClick={openPaymentModal}
+                          style={{
+                            height: '40px',
+                            padding: '0 14px',
+                            borderRadius: '10px',
+                            border: 0,
+                            background: '#14532D',
+                            color: '#FFFFFF',
+                            fontSize: '13.5px',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Wallet size={15} />
+                          Record Payment
+                        </button>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        onClick={() => void handlePrint(defaultPaperWidth === 58 ? 58 : 80)}
+                        style={{
+                          height: '40px',
+                          padding: '0 13px',
+                          borderRadius: '10px',
+                          border: 0,
+                          background: '#162660',
+                          color: '#FFFFFF',
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Printer size={15} />
+                        Print Receipt ({defaultPaperWidth === 58 ? '58mm' : '80mm'})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handlePrint(210)}
+                        style={{
+                          height: '40px',
+                          padding: '0 12px',
+                          borderRadius: '10px',
+                          border: '1px solid #D9CFC0',
+                          background: '#FFFFFF',
+                          color: '#162660',
+                          fontSize: '13px',
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <FileText size={14} />
+                        A4 Invoice
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDownload(defaultPaperWidth)}
+                        style={{
+                          height: '40px',
+                          padding: '0 12px',
+                          borderRadius: '10px',
+                          border: '1px solid #D9CFC0',
+                          background: '#FFFFFF',
+                          color: '#162660',
+                          fontSize: '13px',
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Download size={14} />
+                        Download
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleShare()}
+                        style={{
+                          height: '40px',
+                          padding: '0 12px',
+                          borderRadius: '10px',
+                          border: '1px solid #D9CFC0',
+                          background: '#FFFFFF',
+                          color: '#162660',
+                          fontSize: '13px',
+                          fontWeight: 600,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Share2 size={14} />
+                        Share
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Customer & Shop Summary Row */}
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: isCompact ? '1fr' : '1fr 1fr 1fr',
+                      gap: '10px',
+                      padding: '12px 14px',
+                      borderRadius: '12px',
+                      background: '#FAF6F0',
+                      border: '1px solid #E9E1D5',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '11.5px', color: '#5B6585', fontWeight: 600 }}>
+                        Customer
+                      </div>
+                      <div style={{ fontSize: '14.5px', fontWeight: 700, marginTop: '2px' }}>
+                        {detail.customer?.name || 'Walk-in Customer'}
+                      </div>
+                      {detail.customer?.phone ? (
+                        <div style={{ fontSize: '12.5px', color: '#5B6585' }}>
+                          {detail.customer.phone}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '11.5px', color: '#5B6585', fontWeight: 600 }}>
+                        Store &amp; Branch
+                      </div>
+                      <div style={{ fontSize: '14.5px', fontWeight: 700, marginTop: '2px' }}>
+                        {detail.shop.name}
+                      </div>
+                      <div style={{ fontSize: '12.5px', color: '#5B6585' }}>
+                        {[detail.shop.branch, detail.shop.city].filter(Boolean).join(' · ')}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: isCompact ? 'left' : 'right' }}>
+                      <div style={{ fontSize: '11.5px', color: '#5B6585', fontWeight: 600 }}>
+                        Balance Summary
+                      </div>
+                      <div className="num" style={{ fontSize: '15px', fontWeight: 700, marginTop: '2px' }}>
+                        Paid {fmtRs(detail.paidAmount)} / {fmtRs(detail.total)}
+                      </div>
+                      <div
+                        className="num"
+                        style={{
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          color: detail.dueAmount > 0 ? '#B42318' : '#14532D',
+                        }}
+                      >
+                        {detail.dueAmount > 0
+                          ? `Remaining Due: ${fmtRs(detail.dueAmount)}`
+                          : 'Paid in full'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Line Items Snapshot Table */}
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '18px',
+                    border: '1px solid #E9E1D5',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: '14px 18px',
+                      borderBottom: '1px solid #E9E1D5',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>
+                      Purchased Items ({detail.count})
+                    </h3>
+                    <span style={{ fontSize: '12px', color: '#5B6585' }}>
+                      Historical invoice snapshot
+                    </span>
+                  </div>
+
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
+                      <thead>
+                        <tr style={{ background: '#F8F2E9', color: '#5B6585', textAlign: 'left' }}>
+                          <th style={{ padding: '10px 16px', fontWeight: 600 }}>Item &amp; Variant</th>
+                          <th style={{ padding: '10px 12px', fontWeight: 600, textAlign: 'right' }}>Qty</th>
+                          <th style={{ padding: '10px 12px', fontWeight: 600, textAlign: 'right' }}>Unit Price</th>
+                          <th style={{ padding: '10px 12px', fontWeight: 600, textAlign: 'right' }}>Discount</th>
+                          <th style={{ padding: '10px 16px', fontWeight: 600, textAlign: 'right' }}>Line Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detail.lines.map((line) => (
+                          <tr key={line.id} style={{ borderTop: '1px solid #F0EAE0' }}>
+                            <td style={{ padding: '11px 16px' }}>
+                              <div style={{ fontWeight: 700 }}>{line.name}</div>
+                              <div style={{ fontSize: '12px', color: '#5B6585' }}>
+                                {[line.variant, line.sku].filter(Boolean).join(' · ') || 'Standard'}
+                              </div>
+                              {line.note ? (
+                                <div style={{ fontSize: '12px', color: '#2E46A0', marginTop: '2px' }}>
+                                  Note: {line.note}
+                                </div>
+                              ) : null}
+                            </td>
+                            <td className="num" style={{ padding: '11px 12px', textAlign: 'right', fontWeight: 600 }}>
+                              {line.qty}
+                            </td>
+                            <td className="num" style={{ padding: '11px 12px', textAlign: 'right' }}>
+                              {fmtRs(line.price)}
+                            </td>
+                            <td className="num" style={{ padding: '11px 12px', textAlign: 'right', color: '#5B6585' }}>
+                              {line.disc > 0 ? `-${fmtRs(line.disc)}` : '—'}
+                            </td>
+                            <td className="num" style={{ padding: '11px 16px', textAlign: 'right', fontWeight: 700 }}>
+                              {fmtRs(line.total)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Financial Breakdown */}
+                  <div
+                    style={{
+                      padding: '14px 18px',
+                      borderTop: '1px solid #E9E1D5',
+                      background: '#FAF6F0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'flex-end',
+                      gap: '5px',
+                      fontSize: '14px',
+                    }}
+                  >
+                    <div style={{ width: '260px', maxWidth: '100%', display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: '#5B6585' }}>Subtotal</span>
+                      <span className="num" style={{ fontWeight: 600 }}>{fmtRs(detail.subtotal)}</span>
+                    </div>
+                    {detail.discount > 0 ? (
+                      <div style={{ width: '260px', maxWidth: '100%', display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: '#5B6585' }}>Total Discount</span>
+                        <span className="num" style={{ fontWeight: 600, color: '#14532D' }}>
+                          -{fmtRs(detail.discount)}
+                        </span>
+                      </div>
+                    ) : null}
+                    {detail.tax > 0 ? (
+                      <div style={{ width: '260px', maxWidth: '100%', display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: '#5B6585' }}>Tax</span>
+                        <span className="num" style={{ fontWeight: 600 }}>{fmtRs(detail.tax)}</span>
+                      </div>
+                    ) : null}
+                    <div
+                      style={{
+                        width: '260px',
+                        maxWidth: '100%',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        paddingTop: '8px',
+                        marginTop: '4px',
+                        borderTop: '1px dashed #C8BCAA',
+                        fontSize: '17px',
+                        fontWeight: 700,
+                      }}
+                    >
+                      <span>Grand Total</span>
+                      <span className="num">{fmtRs(detail.total)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Payment History Card */}
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    borderRadius: '18px',
+                    border: '1px solid #E9E1D5',
+                    padding: '16px 18px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>
+                      Payment History ({detail.parts.length})
+                    </h3>
+                    {detail.dueAmount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={openPaymentModal}
+                        style={{
+                          height: '34px',
+                          padding: '0 12px',
+                          borderRadius: '9px',
+                          border: '1px solid #14532D',
+                          background: '#E8F6EE',
+                          color: '#14532D',
+                          fontSize: '12.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        + Collect Balance ({fmtRs(detail.dueAmount)})
+                      </button>
+                    ) : (
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          fontSize: '12.5px',
+                          fontWeight: 700,
+                          color: '#14532D',
+                        }}
+                      >
+                        <CheckCircle2 size={15} /> Balance Cleared
+                      </span>
+                    )}
+                  </div>
+
+                  {detail.parts.length === 0 ? (
+                    <div style={{ fontSize: '13.5px', color: '#5B6585' }}>
+                      No cash or digital payments recorded yet.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {detail.parts.map((pt) => (
+                        <div
+                          key={pt.id}
+                          style={{
+                            padding: '10px 14px',
+                            borderRadius: '12px',
+                            background: '#FAF6F0',
+                            border: '1px solid #E9E1D5',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '12px',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <span
+                              style={{
+                                width: '34px',
+                                height: '34px',
+                                borderRadius: '999px',
+                                background: '#FFFFFF',
+                                border: '1px solid #E9E1D5',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: '#162660',
+                              }}
+                            >
+                              {pt.methodCode === 'cash' ? <Banknote size={16} /> : <CreditCard size={16} />}
+                            </span>
+                            <div>
+                              <div style={{ fontSize: '14px', fontWeight: 700 }}>
+                                {pt.method}
+                                {pt.ref ? (
+                                  <span style={{ fontWeight: 500, color: '#5B6585' }}> · {pt.ref}</span>
+                                ) : null}
+                              </div>
+                              <div style={{ fontSize: '12px', color: '#5B6585' }}>
+                                {pt.paidDateLabel} · {pt.paidTimeLabel}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="num" style={{ fontSize: '15px', fontWeight: 700 }}>
+                            {fmtRs(pt.amount)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {detail.notes ? (
+                    <div
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        background: '#EEF5FE',
+                        color: '#24398A',
+                        fontSize: '13px',
+                      }}
+                    >
+                      <b>Bill Note:</b> {detail.notes}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            )}
+          </section>
+        ) : null}
+      </div>
+
+      {/* Record Additional Payment Modal */}
+      {payModalOpen && detail ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="record-payment-title"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 70,
+            background: 'rgba(12, 20, 50, 0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <form
+            onSubmit={handleRecordPayment}
+            style={{
+              width: '100%',
+              maxWidth: '460px',
+              background: '#FFFFFF',
+              borderRadius: '20px',
+              border: '1px solid #E9E1D5',
+              boxShadow: '0 20px 50px rgba(12,20,50,0.28)',
+              padding: '22px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 id="record-payment-title" style={{ margin: 0, fontSize: '19px', fontWeight: 700 }}>
+                  Record Payment — Bill #{detail.billNo}
+                </h2>
+                <div style={{ fontSize: '13px', color: '#5B6585', marginTop: '2px' }}>
+                  Remaining balance: <b style={{ color: '#B42318' }}>{fmtRs(detail.dueAmount)}</b>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setPayModalOpen(false)}
+                style={{
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '999px',
+                  border: 0,
+                  background: '#F6F0E7',
+                  color: '#162660',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {payError ? (
+              <div
+                role="alert"
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  background: '#FDF0EF',
+                  border: '1px solid #F4B9B4',
+                  color: '#B42318',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                }}
+              >
+                {payError}
+              </div>
+            ) : null}
+
+            <div>
+              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
+                Payment Method
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+                {PAYMENT_METHOD_OPTIONS.map((m) => {
+                  const active = payMethod === m.code;
+                  return (
+                    <button
+                      key={m.code}
+                      type="button"
+                      onClick={() => setPayMethod(m.code)}
+                      style={{
+                        height: '38px',
+                        borderRadius: '10px',
+                        border: active ? '2px solid #162660' : '1px solid #D9CFC0',
+                        background: active ? '#EEF5FE' : '#FFFFFF',
+                        color: '#162660',
+                        fontSize: '13px',
+                        fontWeight: active ? 700 : 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <label htmlFor="bill-pay-amount" style={{ fontSize: '12.5px', fontWeight: 700 }}>
+                  Amount Received (PKR)
+                </label>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setPayAmount(String(Math.round((detail.dueAmount / 2) * 100) / 100))}
+                    style={{
+                      border: '1px solid #D9CFC0',
+                      background: '#FAF6F0',
+                      borderRadius: '6px',
+                      padding: '2px 8px',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      color: '#162660',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    50%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayAmount(String(detail.dueAmount))}
+                    style={{
+                      border: '1px solid #162660',
+                      background: '#EEF5FE',
+                      borderRadius: '6px',
+                      padding: '2px 8px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      color: '#162660',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Full Balance
+                  </button>
+                </div>
+              </div>
+              <input
+                id="bill-pay-amount"
+                type="number"
+                step="0.01"
+                min="1"
+                max={detail.dueAmount}
+                required
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                style={{
+                  width: '100%',
+                  height: '44px',
+                  padding: '0 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #D9CFC0',
+                  fontSize: '16px',
+                  fontWeight: 700,
+                  color: '#162660',
+                  fontFamily: 'inherit',
+                }}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="bill-pay-ref" style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
+                Transaction Reference (optional)
+              </label>
+              <input
+                id="bill-pay-ref"
+                type="text"
+                value={payRef}
+                onChange={(e) => setPayRef(e.target.value)}
+                placeholder="e.g., TID-99210 or receipt slip #"
+                style={{
+                  width: '100%',
+                  height: '40px',
+                  padding: '0 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #D9CFC0',
+                  fontSize: '14px',
+                  color: '#162660',
+                  fontFamily: 'inherit',
+                }}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="bill-pay-note" style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
+                Note (optional)
+              </label>
+              <input
+                id="bill-pay-note"
+                type="text"
+                value={payNote}
+                onChange={(e) => setPayNote(e.target.value)}
+                placeholder="Optional note for this payment"
+                style={{
+                  width: '100%',
+                  height: '40px',
+                  padding: '0 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #D9CFC0',
+                  fontSize: '14px',
+                  color: '#162660',
+                  fontFamily: 'inherit',
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+              <button
+                type="button"
+                onClick={() => setPayModalOpen(false)}
+                style={{
+                  flex: 1,
+                  height: '44px',
+                  borderRadius: '12px',
+                  border: '1px solid #D9CFC0',
+                  background: '#FFFFFF',
+                  color: '#162660',
+                  fontSize: '14px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={paySaving}
+                style={{
+                  flex: 1.4,
+                  height: '44px',
+                  borderRadius: '12px',
+                  border: 0,
+                  background: '#162660',
+                  color: '#FFFFFF',
+                  fontSize: '14.5px',
+                  fontWeight: 700,
+                  cursor: paySaving ? 'not-allowed' : 'pointer',
+                  opacity: paySaving ? 0.7 : 1,
+                }}
+              >
+                {paySaving ? 'Saving Payment…' : 'Confirm Payment'}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {/* Floating Toast */}
+      {toast ? (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            left: '16px',
+            right: '16px',
+            bottom: '20px',
+            zIndex: 80,
+            display: 'flex',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <span
+            style={{
+              minHeight: '44px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              padding: '8px 16px',
+              borderRadius: '12px',
+              background: '#162660',
+              color: '#FFFFFF',
+              fontSize: '13.5px',
+              fontWeight: 600,
+              boxShadow: '0 12px 28px rgba(12,20,50,0.28)',
+            }}
+          >
+            {toast}
+          </span>
+        </div>
+      ) : null}
+    </div>
+  );
 }
