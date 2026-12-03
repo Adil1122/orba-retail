@@ -297,7 +297,7 @@ export class InventoryOpsService {
 
     let labelBatchId: string | null = null;
     if (dto.createLabelBatch) {
-      const { data: batch } = await admin
+      const { data: batch, error: batchErr } = await admin
         .from('label_batches')
         .insert({
           business_id: ctx.businessId,
@@ -305,14 +305,17 @@ export class InventoryOpsService {
           batch_number: `LBL-${Date.now().toString().slice(-6)}`,
           source_type: 'receive',
           source_id: grn.id,
-          media_size: '50x25',
+          media_size: '38x25',
           dpi: 203,
           status: 'pending',
           notes: `Stock receipt ${receiptNo}`,
-          created_by: ctx.userId,
+          created_by: ctx.memberId,
         })
         .select('id')
         .single();
+      if (batchErr) {
+        console.error('[ZYRO Stock Receive Label Batch Error]', batchErr.code, batchErr.message);
+      }
       labelBatchId = batch?.id || null;
     }
 

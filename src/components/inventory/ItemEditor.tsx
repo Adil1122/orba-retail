@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronLeft,
+  Download,
   Footprints,
   Info,
   Plus,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { stockApi } from '@/lib/stockApi';
+import { buildCode128Bars } from '@/lib/labelDesignEngine';
 import {
   buildCategoryPaths,
   formatRs,
@@ -140,15 +142,28 @@ const BUILTIN_SIZE_PRESETS: Record<'EU' | 'UK', Array<{ label: string; sizes: st
   ],
 };
 
+interface SavedSticker {
+  label: string;
+  code: string;
+  price: string;
+  bars: Array<{ x: number; w: number }>;
+}
+
 interface SavedResult {
   id?: string;
+  labelBatchId: string | null;
   name: string;
   sku: string;
+  categoryLabel: string;
+  isCare: boolean;
+  barcodeMode: 'zyro' | 'existing';
   totalUnits: number;
+  variantCount: number;
+  labelCount: number;
   unitWord: string;
   sellingPrice: number;
   hasLabels: boolean;
-  variants: Array<{ label: string; price: string }>;
+  stickers: SavedSticker[];
 }
 
 /**
@@ -399,6 +414,63 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
     ];
   }, [name, sellingPrice, isCare, currentCat.label, currency, unitSingle, matrixTotals, selectedColors.length, selectedSizes.length]);
 
+  const livePreviewLabels = useMemo(() => {
+    const sp = Number(salePrice) > 0 ? Number(salePrice) : Number(sellingPrice);
+    const priceLabel = Number.isFinite(sp) && sp > 0 ? formatRs(sp, currency) : 'Rs 0';
+    const itemName = name.trim() || 'New item';
+    const entries: Array<{ name: string; v: string; code: string; price: string; bars: Array<{ x: number; w: number }> }> = [];
+
+    if (isCare) {
+      const code = barcodeMode === 'existing' && makerBarcode.trim() ? makerBarcode.trim() : `${previewSku}-01`;
+      entries.push({
+        name: itemName,
+        v: packLabel.trim() || 'Standard Pack',
+        code,
+        price: priceLabel,
+        bars: buildCode128Bars(code, 118),
+      });
+      return entries;
+    }
+
+    // Prefer stocked combinations first, fall back to first 2 combinations
+    const stocked: Array<{ c: string; s: string }> = [];
+    const fallback: Array<{ c: string; s: string }> = [];
+    for (const c of selectedColors) {
+      for (const s of selectedSizes) {
+        const q = Math.max(0, Math.floor(Number(matrixQtys[`${c}||${s}`] || 0)));
+        if (q > 0 && stocked.length < 2) stocked.push({ c, s });
+        if (fallback.length < 2) fallback.push({ c, s });
+      }
+    }
+    const chosen = stocked.length > 0 ? stocked : fallback;
+    for (const { c, s } of chosen) {
+      const colTok = c.slice(0, 3).toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const szTok = s.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+      const code = `${previewSku}-${colTok}-${szTok}`;
+      entries.push({
+        name: itemName,
+        v: `${c} · ${s}`,
+        code,
+        price: priceLabel,
+        bars: buildCode128Bars(code, 118),
+      });
+    }
+    return entries;
+  }, [
+    salePrice,
+    sellingPrice,
+    currency,
+    name,
+    isCare,
+    barcodeMode,
+    makerBarcode,
+    previewSku,
+    packLabel,
+    selectedColors,
+    selectedSizes,
+    matrixQtys,
+  ]);
+
   const canSave =
     !saving &&
     name.trim().length >= 2 &&
@@ -523,24 +595,107 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
     }
 
     const created = res.data?.product || res.data || {};
+    const labelBatchId: string | null = res.data?.labelBatchId || null;
+    const savedVars: any[] = Array.isArray(created.variants) ? created.variants : [];
+    const resolvedSku = created.sku || previewSku;
+    const resolvedName = created.name || name.trim();
+    const resolvedPrice = sale || sp;
+
     if (andAnother) {
-      showToast(`Saved ${created.name || name.trim()} (${matrixTotals.total} ${unitPlural}). Ready for next article.`);
+      showToast(
+        `${resolvedName} saved · ${
+          barcodeMode === 'zyro' && matrixTotals.total > 0
+            ? `${matrixTotals.total} labels pending in Labels`
+            : 'add the next one'
+        }`
+      );
       resetForAnother();
       return;
     }
 
+    // Build real generated Code 128 label stickers from saved backend variants
+    const stickers: SavedSticker[] = [];
+    if (barcodeMode === 'zyro') {
+      if (savedVars.length > 0) {
+        if (matrixTotals.total > 0) {
+          // One sticker per stocked unit, up to 12 shown in sheet preview (matching reference HTML)
+          for (const sv of savedVars) {
+            const qty = Math.max(0, Number(sv.onHand ?? sv.available ?? 0));
+            const vLabel =
+              [sv.colourName, sv.sizeName].filter(Boolean).join(' · ') ||
+              sv.variantName ||
+              'Standard';
+            const bc = String(
+              sv.barcode || sv.barcodes?.[0]?.barcode || sv.sku || resolvedSku
+            );
+            const vPrice = formatRs(
+              Number(sv.salePrice || sv.sellingPrice || resolvedPrice),
+              currency
+            );
+            const bars = buildCode128Bars(bc, 100);
+            for (let i = 0; i < qty && stickers.length < 12; i++) {
+              stickers.push({ label: vLabel, code: bc, price: vPrice, bars });
+            }
+            if (stickers.length >= 12) break;
+          }
+        }
+        // If saved with 0 opening stock, still display the generated Code 128 variant barcode labels (up to 12)
+        if (stickers.length === 0) {
+          for (const sv of savedVars.slice(0, 12)) {
+            const vLabel =
+              [sv.colourName, sv.sizeName].filter(Boolean).join(' · ') ||
+              sv.variantName ||
+              'Standard';
+            const bc = String(
+              sv.barcode || sv.barcodes?.[0]?.barcode || sv.sku || resolvedSku
+            );
+            const vPrice = formatRs(
+              Number(sv.salePrice || sv.sellingPrice || resolvedPrice),
+              currency
+            );
+            stickers.push({
+              label: vLabel,
+              code: bc,
+              price: vPrice,
+              bars: buildCode128Bars(bc, 100),
+            });
+          }
+        }
+      } else {
+        for (const v of variants.slice(0, 12)) {
+          const vLabel = [v.colourName, v.sizeName].filter(Boolean).join(' · ') || 'Standard';
+          const bc = String(v.barcode || resolvedSku);
+          stickers.push({
+            label: vLabel,
+            code: bc,
+            price: formatRs(resolvedPrice, currency),
+            bars: buildCode128Bars(bc, 100),
+          });
+        }
+      }
+    }
+
+    const totalSavedUnits =
+      savedVars.length > 0
+        ? savedVars.reduce((sum, sv) => sum + Math.max(0, Number(sv.onHand ?? sv.available ?? 0)), 0)
+        : matrixTotals.total;
+    const totalPendingCount = barcodeMode === 'zyro' ? totalSavedUnits : 0;
+
     setSavedResult({
       id: created.id,
-      name: created.name || name.trim(),
-      sku: created.sku || previewSku,
-      totalUnits: matrixTotals.total,
+      labelBatchId,
+      name: resolvedName,
+      sku: resolvedSku,
+      categoryLabel: currentCat.label,
+      isCare,
+      barcodeMode,
+      totalUnits: totalSavedUnits,
+      variantCount: savedVars.length || variants.length,
+      labelCount: totalPendingCount,
       unitWord: unitPlural,
       sellingPrice: sp,
-      hasLabels: barcodeMode === 'zyro' && matrixTotals.total > 0,
-      variants: variants.slice(0, 12).map((v) => ({
-        label: [v.colourName, v.sizeName].filter(Boolean).join(' · ') || 'Standard',
-        price: formatRs(sale || sp, currency),
-      })),
+      hasLabels: barcodeMode === 'zyro' && stickers.length > 0,
+      stickers,
     });
   };
 
@@ -549,7 +704,18 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
     else window.location.href = '/inventory';
   };
 
-  const goToLabels = () => {
+  const goToLabels = (batchId?: string | null, productId?: string | null) => {
+    try {
+      if (batchId) {
+        sessionStorage.setItem('zyro.labels.handoffBatchId', batchId);
+        sessionStorage.removeItem('zyro.labels.handoffProductId');
+      } else if (productId) {
+        sessionStorage.setItem('zyro.labels.handoffProductId', productId);
+        sessionStorage.removeItem('zyro.labels.handoffBatchId');
+      }
+    } catch {
+      // ignore storage errors
+    }
     if (onNavigate) onNavigate('labels');
     else window.location.href = '/labels';
   };
@@ -629,14 +795,15 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
         <main style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: `24px ${padX}px` }}>
           <div
             style={{
-              maxWidth: '1080px',
+              maxWidth: '1120px',
               marginInline: 'auto',
               display: 'grid',
-              gridTemplateColumns: twoCol ? 'minmax(0, 1.15fr) minmax(0, 1fr)' : 'minmax(0, 1fr)',
-              gap: '20px',
+              gridTemplateColumns: twoCol ? 'minmax(0, 1fr) minmax(0, 1.1fr)' : 'minmax(0, 1fr)',
+              gap: '24px',
               alignItems: 'start',
             }}
           >
+            {/* Left column: Saved banner, 4-row summary, and actions */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div
                 role="status"
@@ -652,11 +819,11 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
               >
                 <span
                   style={{
-                    width: '48px',
-                    height: '48px',
+                    width: '52px',
+                    height: '52px',
                     flex: 'none',
                     borderRadius: '999px',
-                    background: '#2F9E63',
+                    background: '#14532D',
                     color: '#FFFFFF',
                     display: 'flex',
                     alignItems: 'center',
@@ -665,37 +832,119 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
                 >
                   <CheckCircle2 size={26} />
                 </span>
-                <div style={{ display: 'grid', gap: '3px' }}>
-                  <b style={{ fontSize: '18px', fontWeight: 600 }}>Saved {savedResult.name}</b>
-                  <span style={{ fontSize: '13px' }}>
-                    {savedResult.sku} · {savedResult.totalUnits} {savedResult.unitWord} ·{' '}
-                    {formatRs(savedResult.sellingPrice, currency)}
+                <span style={{ display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 }}>
+                  <span style={{ fontSize: '21px', fontWeight: 700, lineHeight: 1.2 }}>
+                    {savedResult.name} is saved
                   </span>
-                </div>
+                  <span className="num" style={{ fontSize: '14px' }}>
+                    {savedResult.totalUnits} {savedResult.unitWord} in stock
+                    {savedResult.labelCount > 0
+                      ? ` · ${savedResult.labelCount} stickers pending`
+                      : savedResult.hasLabels
+                        ? ` · ${savedResult.variantCount} barcodes generated`
+                        : ''}
+                  </span>
+                </span>
               </div>
 
-              <div style={{ display: 'grid', gap: '10px' }}>
-                {savedResult.hasLabels && (
-                  <button
-                    type="button"
-                    className="bk"
-                    onClick={goToLabels}
+              {/* 4-row summary list matching reference HTML */}
+              <ul
+                style={{
+                  margin: 0,
+                  padding: 0,
+                  listStyle: 'none',
+                  background: '#FFFFFF',
+                  border: '1px solid #E9E1D5',
+                  borderRadius: '18px',
+                  overflow: 'hidden',
+                }}
+              >
+                {[
+                  { k: 'Category', v: savedResult.categoryLabel },
+                  { k: 'Article number', v: savedResult.sku },
+                  {
+                    k: savedResult.isCare ? 'Stock' : 'Sizes and colours',
+                    v: savedResult.isCare
+                      ? `${savedResult.totalUnits} ${savedResult.unitWord}`
+                      : `${savedResult.variantCount} · ${savedResult.totalUnits} ${savedResult.unitWord}`,
+                  },
+                  {
+                    k: 'Barcodes',
+                    v:
+                      savedResult.barcodeMode === 'existing'
+                        ? 'Uses the barcode on the pack'
+                        : `${savedResult.variantCount} variant identit${savedResult.variantCount === 1 ? 'y' : 'ies'}`,
+                  },
+                ].map((r, i, arr) => (
+                  <li
+                    key={r.k}
                     style={{
-                      height: '48px',
-                      border: 0,
-                      borderRadius: '14px',
-                      background: '#162660',
-                      color: '#FFFFFF',
-                      fontSize: '15px',
-                      fontWeight: 600,
                       display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      padding: '12px 16px',
+                      borderBottom: i === arr.length - 1 ? 'none' : '1px solid #F6F0E7',
+                      fontSize: '14px',
                     }}
                   >
-                    <Printer size={18} /> Open label workspace
-                  </button>
+                    <span style={{ color: '#5B6585' }}>{r.k}</span>
+                    <span className="num" style={{ fontWeight: 700, textAlign: 'right' }}>
+                      {r.v}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {savedResult.hasLabels && (
+                  <>
+                    <button
+                      type="button"
+                      className="bk"
+                      onClick={() => goToLabels(savedResult.labelBatchId, savedResult.id)}
+                      style={{
+                        height: '52px',
+                        border: 0,
+                        borderRadius: '14px',
+                        background: '#162660',
+                        color: '#FFFFFF',
+                        fontSize: '16px',
+                        fontWeight: 700,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '8px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Download size={19} aria-hidden="true" />
+                      {savedResult.labelCount > 0
+                        ? `Review ${savedResult.labelCount} labels`
+                        : `Review ${savedResult.stickers.length} variant labels`}
+                    </button>
+                    <button
+                      type="button"
+                      className="bs"
+                      onClick={() => goToLabels(savedResult.labelBatchId, savedResult.id)}
+                      style={{
+                        height: '48px',
+                        border: '1px solid #D9CFC0',
+                        borderRadius: '14px',
+                        background: '#FFFFFF',
+                        color: '#162660',
+                        fontSize: '15px',
+                        fontWeight: 700,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '8px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Printer size={18} aria-hidden="true" />
+                      Open label workspace
+                    </button>
+                  </>
                 )}
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
@@ -708,11 +957,13 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
                       border: '1px solid #D9CFC0',
                       borderRadius: '14px',
                       background: '#FFFFFF',
+                      color: '#162660',
                       fontSize: '14px',
-                      fontWeight: 600,
+                      fontWeight: 700,
+                      cursor: 'pointer',
                     }}
                   >
-                    Add another article
+                    Add another in {savedResult.categoryLabel}
                   </button>
                   <button
                     type="button"
@@ -725,7 +976,8 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
                       background: '#FFFFFF',
                       color: '#162660',
                       fontSize: '14px',
-                      fontWeight: 600,
+                      fontWeight: 700,
+                      cursor: 'pointer',
                     }}
                   >
                     See it in stock
@@ -734,6 +986,7 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
               </div>
             </div>
 
+            {/* Right column: Labels to stick on (4-col sheet preview with real Code 128 bars) */}
             <section
               aria-labelledby="ie-sheet"
               style={{
@@ -746,67 +999,94 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
                 gap: '12px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px' }}>
-                <h2 id="ie-sheet" style={{ margin: 0, fontSize: '16px', fontWeight: 600 }}>
-                  {savedResult.hasLabels ? 'Queued barcode stickers' : 'Saved variants'}
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                <h2 id="ie-sheet" style={{ margin: 0, fontSize: '17px', fontWeight: 700 }}>
+                  {savedResult.hasLabels ? 'Labels to stick on' : 'Nothing to label'}
                 </h2>
-                <span className="num" style={{ fontSize: '12px', color: '#5B6585' }}>
-                  {savedResult.variants.length} shown
-                </span>
+                {savedResult.hasLabels && (
+                  <span className="num" style={{ fontSize: '13px', color: '#5B6585' }}>
+                    {savedResult.labelCount > 0
+                      ? `${savedResult.stickers.length} of ${savedResult.labelCount} pending · Code 128`
+                      : `${savedResult.stickers.length} variant barcode${savedResult.stickers.length === 1 ? '' : 's'} · Code 128`}
+                  </span>
+                )}
               </div>
 
-              <div
-                aria-label="Label sheet preview"
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: '6px',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  background: '#F6F0E7',
-                }}
-              >
-                {savedResult.variants.map((v, idx) => (
-                  <span
-                    key={idx}
-                    style={{
-                      borderRadius: '6px',
-                      background: '#FFFFFF',
-                      padding: '6px 8px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '4px',
-                      minWidth: 0,
-                      border: '1px solid #E9E1D5',
-                    }}
-                  >
+              {savedResult.hasLabels && (
+                <div
+                  aria-label="Label sheet preview"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: w <= 560 ? 'repeat(2, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))',
+                    gap: '6px',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    background: '#F6F0E7',
+                  }}
+                >
+                  {savedResult.stickers.map((l, idx) => (
                     <span
+                      key={idx}
                       style={{
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
+                        borderRadius: '6px',
+                        background: '#FFFFFF',
+                        padding: '6px 6px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '2px',
+                        minWidth: 0,
+                        border: '1px solid #EAE2D6',
                       }}
                     >
-                      {v.label}
-                    </span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#162660' }}>
-                      <Barcode size={16} />
-                      <span className="mono" style={{ fontSize: '10px', color: '#5B6585' }}>
-                        {savedResult.sku}
+                      <span
+                        style={{
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          color: '#162660',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {l.label}
+                      </span>
+                      <svg
+                        width="100%"
+                        height="22"
+                        viewBox="0 0 100 22"
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                      >
+                        {l.bars.map((b, bi) => (
+                          <rect key={bi} x={b.x} y={0} width={b.w} height={22} fill="#111111" />
+                        ))}
+                      </svg>
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: '9.5px',
+                          color: '#5B6585',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {l.code}
+                      </span>
+                      <span className="num" style={{ fontSize: '12px', fontWeight: 700, color: '#162660' }}>
+                        {l.price}
                       </span>
                     </span>
-                    <span className="num" style={{ fontSize: '12px', fontWeight: 600 }}>
-                      {v.price}
-                    </span>
-                  </span>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
+
               <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.5, color: '#454F70' }}>
-                {savedResult.hasLabels
-                  ? 'Pending labels have been queued in the Labels module so you can print box stickers right away.'
-                  : 'Article and opening stock are now live in Stock and ready at Sell.'}
+                {savedResult.barcodeMode === 'existing'
+                  ? 'These items already carry the supplier barcode. Scan the box at the counter to find this item.'
+                  : savedResult.labelCount > 0
+                    ? 'One label per piece with its size, colour and price. Stick it on before the piece goes to the shelf, so a scan at the counter finds the exact one.'
+                    : 'Unique Code 128 barcodes have been generated for every variant. Add opening stock or open the Labels workspace any time to print stickers.'}
               </p>
             </section>
           </div>
@@ -2196,6 +2476,65 @@ export default function ItemEditor({ w = 1200, authUser, onNavigate }: ItemEdito
                         </div>
                       </div>
                     )}
+
+                    {/* Live label sticker preview matching reference HTML */}
+                    {barcodeMode === 'zyro' && livePreviewLabels.length > 0 && (
+                      <div style={{ display: 'flex', gap: '6px', overflow: 'hidden' }}>
+                        {livePreviewLabels.map((l, idx) => (
+                          <span
+                            key={idx}
+                            aria-hidden="true"
+                            style={{
+                              width: '136px',
+                              flex: 'none',
+                              borderRadius: '9px',
+                              border: '1px solid #E9E1D5',
+                              padding: '6px 8px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '2px',
+                              background: '#FFFFFF',
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {l.name}
+                            </span>
+                            <span style={{ fontSize: '12px', color: '#454F70', whiteSpace: 'nowrap' }}>
+                              {l.v}
+                            </span>
+                            <svg width="118" height="24" viewBox="0 0 118 24">
+                              {l.bars.map((b, bi) => (
+                                <rect key={bi} x={b.x} y={0} width={b.w} height={24} fill="#111111" />
+                              ))}
+                            </svg>
+                            <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '0 4px' }}>
+                              <span className="mono" style={{ fontSize: '11px', color: '#454F70', whiteSpace: 'nowrap' }}>
+                                {l.code}
+                              </span>
+                              <span className="num" style={{ fontSize: '11.5px', fontWeight: 700 }}>
+                                {l.price}
+                              </span>
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <span style={{ fontSize: '12px', lineHeight: 1.4, color: '#5B6585' }}>
+                      {barcodeMode === 'existing'
+                        ? 'No labels to print: the pack already has its barcode.'
+                        : matrixTotals.total > 0
+                          ? `${matrixTotals.total} labels will be ready to print after you save.`
+                          : 'Labels are made for each piece you add.'}
+                    </span>
                   </section>
 
                   {/* Checklist summary card */}

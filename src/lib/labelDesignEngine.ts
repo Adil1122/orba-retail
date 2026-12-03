@@ -145,6 +145,37 @@ function encodeCode128(rawCode: string): number[] {
   return vals;
 }
 
+/**
+ * Generates real Code 128 black bar coordinates scaled to a given SVG viewBox width
+ * (with quiet zones), matching the reference ItemEditor sticker preview.
+ */
+export function buildCode128Bars(rawCode: string, totalWidth = 100): Array<{ x: number; w: number }> {
+  const encoded = encodeCode128(rawCode);
+  const patterns = encoded.map((idx) => CODE128_PATTERNS[idx] || '');
+  const barModules = patterns
+    .join('')
+    .split('')
+    .reduce((sum, ch) => sum + Number(ch || 0), 0);
+  const quiet = 6;
+  const totalModules = barModules + quiet * 2;
+  if (totalModules <= 0) return [];
+
+  const unit = totalWidth / totalModules;
+  let cursor = quiet * unit;
+  const bars: Array<{ x: number; w: number }> = [];
+
+  for (const pat of patterns) {
+    for (let i = 0; i < pat.length; i++) {
+      const w = Number(pat[i]) * unit;
+      if (i % 2 === 0 && w > 0) {
+        bars.push({ x: Number(cursor.toFixed(3)), w: Number(w.toFixed(3)) });
+      }
+      cursor += w;
+    }
+  }
+  return bars;
+}
+
 interface FitResult {
   text: string;
   size: number;

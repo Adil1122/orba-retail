@@ -237,7 +237,7 @@ export class LabelsService {
         dpi: dto.dpi,
         status: 'pending',
         notes: dto.notes,
-        created_by: ctx.userId,
+        created_by: ctx.memberId,
       })
       .select('id')
       .single();
@@ -352,7 +352,7 @@ export class LabelsService {
       .update({
         status: nextStatus,
         ...(dto.action === 'mark_printed' || (dto.action === 'reconcile' && totalPrt > 0)
-          ? { printed_by: ctx.userId, printed_at: new Date().toISOString() }
+          ? { printed_by: ctx.memberId, printed_at: new Date().toISOString() }
           : {}),
       })
       .eq('id', batchId)

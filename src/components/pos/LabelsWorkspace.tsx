@@ -129,24 +129,53 @@ export default function LabelsWorkspace({ size, onToast, onNavigate }: LabelsWor
       }
     }
 
+    let handoffBatchId: string | null = null;
+    let handoffProductId: string | null = null;
+    try {
+      handoffBatchId = sessionStorage.getItem('zyro.labels.handoffBatchId');
+      handoffProductId = sessionStorage.getItem('zyro.labels.handoffProductId');
+      if (handoffBatchId) sessionStorage.removeItem('zyro.labels.handoffBatchId');
+      if (handoffProductId) sessionStorage.removeItem('zyro.labels.handoffProductId');
+    } catch {
+      // ignore storage errors
+    }
+
     if (bRes.ok) {
       const list = bRes.data?.batches || [];
       setBatches(list);
+      const handoffMatch = handoffBatchId
+        ? list.find((b: any) => b.id === handoffBatchId && Number(b.remainingQty || 0) > 0 && b.status !== 'cancelled')
+        : null;
       const firstPending = list.find(
         (b: any) => Number(b.remainingQty || 0) > 0 && b.status !== 'cancelled'
       );
-      setSelectedBatchId((prev) => {
-        if (prev && list.some((b: any) => b.id === prev && Number(b.remainingQty || 0) > 0 && b.status !== 'cancelled')) {
-          return prev;
-        }
-        return firstPending?.id || '';
-      });
+      if (handoffMatch) {
+        setMode('stock');
+        setSelectedBatchId(handoffMatch.id);
+      } else {
+        setSelectedBatchId((prev) => {
+          if (prev && list.some((b: any) => b.id === prev && Number(b.remainingQty || 0) > 0 && b.status !== 'cancelled')) {
+            return prev;
+          }
+          return firstPending?.id || '';
+        });
+      }
     } else {
       setError(bRes.error?.message || 'Could not load label batches.');
     }
 
     if (prodRes.ok) {
-      setProducts(prodRes.data?.products || []);
+      const prods = prodRes.data?.products || [];
+      setProducts(prods);
+      if (!handoffBatchId && handoffProductId) {
+        const matchedProd = prods.find((p: any) => p.id === handoffProductId);
+        if (matchedProd) {
+          setMode('quick');
+          setArticleFilterId(matchedProd.id);
+          const firstVar = Array.isArray(matchedProd.variants) ? matchedProd.variants[0] : null;
+          if (firstVar?.id) setSelectedVariantId(firstVar.id);
+        }
+      }
     } else if (!bRes.ok) {
       setError((prev) => prev || prodRes.error?.message || 'Could not load Stock products.');
     }

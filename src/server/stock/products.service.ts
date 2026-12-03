@@ -881,7 +881,7 @@ export class ProductsService {
     let labelBatchId: string | null = null;
     if (dto.createPendingLabels && labelItems.length > 0) {
       const batchNo = `LBL-${Date.now().toString().slice(-6)}`;
-      const { data: batch } = await admin
+      const { data: batch, error: batchErr } = await admin
         .from('label_batches')
         .insert({
           business_id: ctx.businessId,
@@ -889,18 +889,20 @@ export class ProductsService {
           batch_number: batchNo,
           source_type: 'carton',
           source_id: productId,
-          media_size: '50x25',
+          media_size: '38x25',
           dpi: 203,
           status: 'pending',
           notes: `New article ${sku} (${dto.name})`,
-          created_by: ctx.userId,
+          created_by: ctx.memberId,
         })
         .select('id')
         .single();
 
-      if (batch?.id) {
+      if (batchErr) {
+        console.error('[ZYRO Stock Create Product Label Batch Error]', batchErr.code, batchErr.message);
+      } else if (batch?.id) {
         labelBatchId = batch.id;
-        await admin.from('label_batch_items').insert(
+        const { error: itemsErr } = await admin.from('label_batch_items').insert(
           labelItems.map((li) => ({
             business_id: ctx.businessId,
             label_batch_id: batch.id,
@@ -916,6 +918,9 @@ export class ProductsService {
             sale_price_snapshot: li.salePrice,
           }))
         );
+        if (itemsErr) {
+          console.error('[ZYRO Stock Create Product Label Items Error]', itemsErr.code, itemsErr.message);
+        }
       }
     }
 
